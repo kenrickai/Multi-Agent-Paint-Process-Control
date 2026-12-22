@@ -8,6 +8,15 @@ from typing import Any, Dict, List, Optional
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = BASE_DIR / "data" / "mirror_qc.db"
 
+LEGACY_DEFAULT_SKUS = ["C2 4820", "C2 4836", "C2 4824", "C4 7248"]
+OFFICIAL_SKU_PRESETS = [
+    "C 2 48x20", "C 2 48x24", "C 2 48x32", "C 2 48x34", "C 2 48x36",
+    "C 2 48x40", "C 2 52x26", "C 2 60x48", "C 2 68x48", "C 2 72x48",
+    "C 3 60x48", "C 3 72x48",
+    "C 4 60x48", "C 4 72x48", "C 4 80x40",
+    "C 5 60x48", "C 5 72x48", "C 5 96x40", "C 5 96x48", "C 5 96x72",
+]
+
 DEFAULT_SETTINGS: Dict[str, str] = {
     "weekly_target_nk_sec": "26.0",
     "weekly_target_nk_tol": "1.0",
@@ -18,7 +27,7 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "shift1_hours": "08:00-16:00",
     "shift2_hours": "16:00-00:00",
     "active_kode_adonan": "",
-    "sku_presets": json.dumps(["C2 4820", "C2 4836", "C2 4824", "C4 7248"]),
+    "sku_presets": json.dumps(OFFICIAL_SKU_PRESETS),
 }
 
 
@@ -158,6 +167,18 @@ def init_db() -> None:
                 "INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
                 (key, value, now),
             )
+        # Auto-migrate legacy 4-SKU placeholder list to the official 20-SKU list
+        row = cur.execute("SELECT value FROM settings WHERE key = 'sku_presets'").fetchone()
+        if row:
+            try:
+                existing_skus = json.loads(row["value"])
+            except Exception:
+                existing_skus = None
+            if existing_skus == LEGACY_DEFAULT_SKUS:
+                cur.execute(
+                    "UPDATE settings SET value = ?, updated_at = ? WHERE key = 'sku_presets'",
+                    (json.dumps(OFFICIAL_SKU_PRESETS), now),
+                )
         conn.commit()
     finally:
         conn.close()

@@ -257,6 +257,13 @@
 
           <div class="field full">
             <label>Pilih SKU Cepat</label>
+            <div id="sku-thickness-filters" class="chip-row">
+              <button type="button" class="chip-btn active" data-thick="ALL">Semua</button>
+              <button type="button" class="chip-btn" data-thick="C 2">C 2 (2mm)</button>
+              <button type="button" class="chip-btn" data-thick="C 3">C 3 (3mm)</button>
+              <button type="button" class="chip-btn" data-thick="C 4">C 4 (4mm)</button>
+              <button type="button" class="chip-btn" data-thick="C 5">C 5 (5mm)</button>
+            </div>
             <div id="sku-chips" class="chip-row"></div>
             <input id="q-sku" type="text" placeholder="Ketik SKU jika tidak ada di tombol" required />
           </div>
@@ -474,7 +481,7 @@
         <div class="field"><label>Kapasitas Bak Cat (Pail)</label><input id="s-bak" type="number" step="0.5" /></div>
         <div class="field full">
           <label>Daftar SKU Cepat (pisahkan dengan koma)</label>
-          <input id="s-skus" type="text" placeholder="C2 4820, C2 4836, C2 4824, C4 7248" />
+          <input id="s-skus" type="text" placeholder="C 2 48x20, C 2 48x36, ..." />
         </div>
         <div class="field full">
           <button type="submit" class="btn-primary">Simpan Pengaturan</button>

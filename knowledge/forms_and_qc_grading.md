@@ -63,3 +63,16 @@ All three forms connect through **`Kode Adonan`** (unique paint mix code, e.g. `
   2. Check **`nk_viscosity_sec`** in the `Bak Cat` against both `target_nk_sec` and `SOP-PRD-AL956-002` (watch for over-dilution `< 25 s` at high booth temp).
   3. Check **`xylene_added_l`** relative to `paint_batch_kg` (130 kg max ~15.5 L; 80 kg max ~9.5 L) and **`xylene_type`** (`B` vs `L`).
   4. Check **evaporation / foam / rest time / filter mesh** (`100–150 mesh`, 15 min drum rest, 10 min Tong Kecil rest, 5 min Bak Cat rest) and **`oven_chamber4_temp_c`** (`≤ 70°C`).
+
+---
+
+## 4. Frequent Mirror SKUs (20 Standard Sizes)
+
+Grouped by glass thickness prefix (`C 2` = 2 mm, `C 3` = 3 mm, `C 4` = 4 mm, `C 5` = 5 mm):
+
+- **C 2 (2 mm):** `C 2 48x20`, `C 2 48x24`, `C 2 48x32`, `C 2 48x34`, `C 2 48x36`, `C 2 48x40`, `C 2 52x26`, `C 2 60x48`, `C 2 68x48`, `C 2 72x48`
+- **C 3 (3 mm):** `C 3 60x48`, `C 3 72x48`
+- **C 4 (4 mm):** `C 4 60x48`, `C 4 72x48`, `C 4 80x40`
+- **C 5 (5 mm):** `C 5 60x48`, `C 5 72x48`, `C 5 96x40`, `C 5 96x48`, `C 5 96x72`
+
+> **Process Note:** Whenever switching between glass thickness families (`C 2` ↔ `C 3` ↔ `C 4` ↔ `C 5`), verify **`Setting Ketinggian Sikat`** in **Station Washing** matches the new glass thickness (per `FORM PROCESS CONTROL`).

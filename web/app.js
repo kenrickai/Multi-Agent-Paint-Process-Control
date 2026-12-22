@@ -73,6 +73,7 @@ let state = {
   shift: "I",
   currentStation: "WASHING",
   activeTab: "adonan",
+  skuFilter: "ALL",
 };
 
 function todayIso() {
@@ -200,18 +201,7 @@ function renderSettingsUI() {
     if (!document.getElementById("q-kode").value) document.getElementById("q-kode").value = s.active_kode_adonan;
   }
 
-  // SKU preset chips
-  const skuWrap = document.getElementById("sku-chips");
-  skuWrap.innerHTML = (s.sku_presets || [])
-    .map((sku) => `<button type="button" class="chip-btn" data-sku="${escapeHtml(sku)}">${escapeHtml(sku)}</button>`)
-    .join("");
-  skuWrap.querySelectorAll(".chip-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      skuWrap.querySelectorAll(".chip-btn").forEach((x) => x.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById("q-sku").value = btn.dataset.sku;
-    });
-  });
+  renderSkuChips();
 
   // Settings modal values
   document.getElementById("s-nk").value = s.weekly_target_nk_sec;
@@ -221,6 +211,30 @@ function renderSettingsUI() {
   document.getElementById("s-tong").value = s.tong_kecil_pails;
   document.getElementById("s-bak").value = s.bak_cat_pails;
   document.getElementById("s-skus").value = (s.sku_presets || []).join(", ");
+}
+
+function renderSkuChips() {
+  const s = state.settings;
+  if (!s) return;
+  const skuWrap = document.getElementById("sku-chips");
+  const filter = state.skuFilter || "ALL";
+  const currentSku = document.getElementById("q-sku").value.trim();
+  const filtered = (s.sku_presets || []).filter(
+    (sku) => filter === "ALL" || sku.startsWith(`${filter} `) || sku === filter
+  );
+  skuWrap.innerHTML = filtered
+    .map(
+      (sku) =>
+        `<button type="button" class="chip-btn ${sku === currentSku ? "active" : ""}" data-sku="${escapeHtml(sku)}">${escapeHtml(sku)}</button>`
+    )
+    .join("");
+  skuWrap.querySelectorAll(".chip-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      skuWrap.querySelectorAll(".chip-btn").forEach((x) => x.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("q-sku").value = btn.dataset.sku;
+    });
+  });
 }
 
 function updateBatchLiveWarning() {
@@ -501,6 +515,16 @@ document.addEventListener("DOMContentLoaded", async () => {
       btn.classList.add("active");
       state.shift = btn.dataset.shift;
       refreshActiveTab();
+    });
+  });
+
+  // SKU thickness filter pills
+  document.querySelectorAll("#sku-thickness-filters .chip-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#sku-thickness-filters .chip-btn").forEach((x) => x.classList.remove("active"));
+      btn.classList.add("active");
+      state.skuFilter = btn.dataset.thick;
+      renderSkuChips();
     });
   });
 
