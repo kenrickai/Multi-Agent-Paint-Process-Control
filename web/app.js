@@ -408,9 +408,11 @@ async function loadProcessControl() {
 
 async function loadAnalytics() {
   const d = getCtxDate();
-  const [summary, weekly] = await Promise.all([
+  const [summary, weekly, patternData, cases] = await Promise.all([
     api(`/api/analytics/summary?prod_date=${encodeURIComponent(d)}&shift=${state.shift}`),
     api("/api/analytics/weekly-trials"),
+    api("/api/analytics/patterns"),
+    api("/api/cases"),
   ]);
 
   const k = summary.kpis;
@@ -468,6 +470,43 @@ async function loadAnalytics() {
       </tr>`
       )
       .join("");
+  }
+
+  // Statistical Patterns
+  const pList = document.getElementById("patterns-list");
+  if (pList) {
+    pList.innerHTML = (patternData.patterns || [])
+      .map(
+        (p) => `
+      <div class="sugg-card sugg-${p.severity}">
+        <strong>${escapeHtml(p.factor)}</strong> — ${escapeHtml(p.impact)}<br/>
+        <span>${escapeHtml(p.finding)}</span>
+      </div>`
+      )
+      .join("");
+  }
+
+  // Solved Cases Memory
+  const cWrap = document.getElementById("list-cases");
+  if (cWrap) {
+    if (!cases.length) {
+      cWrap.innerHTML = '<div class="empty-msg">Belum ada kasus tersimpan.</div>';
+    } else {
+      cWrap.innerHTML = cases
+        .map(
+          (c) => `
+        <div class="rec-item">
+          <div class="rec-top">
+            <span>${escapeHtml(c.symptom_category)} ${c.sku ? `(${escapeHtml(c.sku)})` : ""}</span>
+            <span class="badge badge-ok">${escapeHtml(c.prod_date)}</span>
+          </div>
+          <div><strong>Akar:</strong> ${escapeHtml(c.root_cause)}</div>
+          <div><strong>Tindakan:</strong> ${escapeHtml(c.action_taken)}</div>
+          ${c.result_evaluation ? `<div><strong>Hasil:</strong> ${escapeHtml(c.result_evaluation)}</div>` : ""}
+        </div>`
+        )
+        .join("");
+    }
   }
 }
 
@@ -716,11 +755,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     await loadAnalytics();
   });
 
-  // AI Ask
+  // AI Ask (Multi-Agent)
+  const riskBadgeClass = (risk) =>
+    risk === "TINGGI" ? "badge-alert" : risk === "SEDANG" ? "badge-warn" : "badge-ok";
+  const modeLabel = (mode) =>
+    mode === "gemini_api" ? "Gemini API Aktif" : mode === "vertex_ai" ? "Vertex AI Aktif" : "Multi-Agent Lokal";
+
   const runAsk = async (q) => {
     if (!q) return;
     const out = document.getElementById("ask-answer");
-    out.textContent = "Menganalisis data...";
+    const specGrid = document.getElementById("specialists-grid");
+    out.textContent = "Menjalankan diagnosa Washing/Sputtering Al + Cat/Oven + Lead QC Engineer...";
     out.classList.remove("hidden");
     try {
       const res = await api("/ask", {
@@ -728,10 +773,61 @@ document.addEventListener("DOMContentLoaded", async () => {
         body: JSON.stringify({ question: q, prod_date: getCtxDate(), shift: state.shift }),
       });
       out.textContent = res.answer;
+      const modePill = document.getElementById("agent-mode-pill");
+      if (modePill) modePill.textContent = modeLabel(res.mode);
+      if (specGrid && res.specialists) {
+        const sp = res.specialists.sputter_washing;
+        const po = res.specialists.paint_oven;
+        specGrid.innerHTML = `
+          <div class="spec-card">
+            <div class="spec-card-head">
+              <span>Washing &amp; Sputter Al</span>
+              <span class="badge ${riskBadgeClass(sp.risk)}">${escapeHtml(sp.risk)}</span>
+            </div>
+            <div>${escapeHtml(sp.summary)}</div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-card-head">
+              <span>Cat AL-956 &amp; Oven</span>
+              <span class="badge ${riskBadgeClass(po.risk)}">${escapeHtml(po.risk)}</span>
+            </div>
+            ${po.likely_mechanism ? `<span class="spec-mech">${escapeHtml(po.likely_mechanism)}</span>` : ""}
+            <div>${escapeHtml(po.summary)}</div>
+          </div>`;
+        specGrid.classList.remove("hidden");
+      }
     } catch (err) {
       out.textContent = `Gagal meminta analisis: ${err.message}`;
     }
   };
+
+  // Save Solved Case
+  const caseForm = document.getElementById("form-case");
+  if (caseForm) {
+    caseForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/cases", {
+          method: "POST",
+          body: JSON.stringify({
+            prod_date: getCtxDate(),
+            shift: state.shift,
+            symptom_category: document.getElementById("c-cat").value,
+            sku: document.getElementById("c-sku").value.trim() || null,
+            kode_adonan: state.settings ? state.settings.active_kode_adonan || null : null,
+            root_cause: document.getElementById("c-root").value.trim(),
+            action_taken: document.getElementById("c-action").value.trim(),
+            result_evaluation: document.getElementById("c-eval").value.trim() || null,
+          }),
+        });
+        caseForm.reset();
+        toast("Kasus tersimpan ke memori AI!");
+        await loadAnalytics();
+      } catch (err) {
+        toast(`Gagal simpan kasus: ${err.message}`, true);
+      }
+    });
+  }
   document.getElementById("btn-ask").addEventListener("click", () => runAsk(document.getElementById("ask-input").value.trim()));
   document.querySelectorAll(".quick-prompts .chip-btn").forEach((btn) => {
     btn.addEventListener("click", () => {

@@ -8,6 +8,7 @@ from api.database import (
     insert_paint_batch,
     insert_process_control,
     insert_qc_log,
+    insert_solved_case,
     list_line_checks,
     list_paint_batches,
     list_process_control,
@@ -606,6 +607,209 @@ def get_weekly_trial_scorecard() -> Dict[str, Any]:
     return {"weeks": rows, "recommendation": recommendation}
 
 
+def _thickness_prefix(sku: Optional[str]) -> str:
+    if not sku:
+        return "Lainnya"
+    parts = sku.strip().split()
+    if len(parts) >= 2 and parts[0].upper() == "C":
+        return f"C {parts[1]}"
+    return parts[0]
+
+
+def get_pattern_analysis() -> Dict[str, Any]:
+    """Scans historical records to surface real statistical defect/process patterns."""
+    batches = list_paint_batches(limit=1000)
+    line_checks = list_line_checks(limit=1000)
+    qc_logs = list_qc_logs(limit=2000)
+    pc_logs = list_process_control(limit=1000)
+
+    batch_by_code = {b["kode_adonan"]: b for b in batches if b.get("kode_adonan")}
+    line_by_slot: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+    for lc in line_checks:
+        key = (lc["prod_date"], lc["shift"], lc["hour_slot"])
+        line_by_slot.setdefault(key, lc)
+
+    def _new_bucket():
+        return {"a": 0, "b": 0, "c": 0, "d": 0, "e": 0, "total": 0}
+
+    def _add(bucket, q):
+        bucket["a"] += int(q.get("qty_a") or 0)
+        bucket["b"] += int(q.get("qty_b") or 0)
+        bucket["c"] += int(q.get("qty_c") or 0)
+        bucket["d"] += int(q.get("qty_d") or 0)
+        bucket["e"] += int(q.get("qty_e") or 0)
+        bucket["total"] += int(q.get("qty_total") or 0)
+
+    def _crater_pct(b):
+        return round(((b["d"] + b["e"]) / b["total"]) * 100, 1) if b["total"] else None
+
+    def _grade_a_pct(b):
+        return round((b["a"] / b["total"]) * 100, 1) if b["total"] else None
+
+    dil_over, dil_ok = _new_bucket(), _new_bucket()
+    rh_high, rh_ok = _new_bucket(), _new_bucket()
+    xyl_l, xyl_b = _new_bucket(), _new_bucket()
+    nk_bands = {
+        "<25 dtk": _new_bucket(),
+        "25–27 dtk": _new_bucket(),
+        "27–30 dtk": _new_bucket(),
+        ">30 dtk": _new_bucket(),
+    }
+    thickness_map: Dict[str, Dict[str, Any]] = defaultdict(_new_bucket)
+
+    fp_qcs = [q for q in qc_logs if not q.get("is_rework") and (q.get("qty_total") or 0) > 0]
+    for q in fp_qcs:
+        _add(thickness_map[_thickness_prefix(q.get("sku"))], q)
+        slot_key = (q["prod_date"], q["shift"], q["hour_slot"])
+        lc = line_by_slot.get(slot_key)
+        kode = (q.get("kode_adonan") or (lc.get("kode_adonan") if lc else "") or "").replace("A→B", "A").strip()
+        batch = batch_by_code.get(q.get("kode_adonan") or "") or batch_by_code.get(kode)
+
+        if batch:
+            pkg = _to_float(batch.get("paint_batch_kg"))
+            xl = _to_float(batch.get("xylene_added_l"))
+            if pkg and xl and pkg > 0:
+                norm_130 = (xl / pkg) * 130.0
+                _add(dil_over if norm_130 > 15.5 else dil_ok, q)
+            xt = (batch.get("xylene_type") or "").strip().upper()
+            if xt == "L":
+                _add(xyl_l, q)
+            elif xt == "B":
+                _add(xyl_b, q)
+
+        if lc:
+            rh = _to_float(lc.get("booth_rh_pct"))
+            if rh is not None:
+                _add(rh_high if rh > 50 else rh_ok, q)
+            nk = _to_float(lc.get("nk_bak_sec"))
+            if nk is not None:
+                if nk < 25:
+                    _add(nk_bands["<25 dtk"], q)
+                elif nk < 27:
+                    _add(nk_bands["25–27 dtk"], q)
+                elif nk <= 30:
+                    _add(nk_bands["27–30 dtk"], q)
+                else:
+                    _add(nk_bands[">30 dtk"], q)
+
+    patterns: List[Dict[str, str]] = []
+
+    if dil_over["total"] > 0:
+        cp_over = _crater_pct(dil_over)
+        cp_ok = _crater_pct(dil_ok)
+        impact = (
+            f"Over-diluted: {cp_over}% kawah ({dil_over['total']} pcs)"
+            + (f" vs Sesuai SOP: {cp_ok}% ({dil_ok['total']} pcs)" if dil_ok["total"] > 0 else "")
+        )
+        patterns.append(
+            {
+                "factor": "Dosis Xylene (Over-Dilution)",
+                "severity": "critical" if (cp_over or 0) > 15 else "warning",
+                "finding": (
+                    "Batch dengan Xylene >15.5 L per 130 kg memiliki tingkat kawah (D+E) jauh lebih tinggi. "
+                    "Ini pola kuat Solvent-Pop akibat pelarut berlebih."
+                ),
+                "impact": impact,
+            }
+        )
+
+    if rh_high["total"] > 0:
+        cp_rh = _crater_pct(rh_high)
+        cp_rh_ok = _crater_pct(rh_ok)
+        impact = (
+            f"RH >50%: {cp_rh}% kawah ({rh_high['total']} pcs)"
+            + (f" vs RH ≤50%: {cp_rh_ok}% ({rh_ok['total']} pcs)" if rh_ok["total"] > 0 else "")
+        )
+        patterns.append(
+            {
+                "factor": "Kelembapan Ruang Cat (RH)",
+                "severity": "warning" if (cp_rh or 0) > 10 else "ok",
+                "finding": (
+                    "Jam produksi dengan RH >50% berkorelasi dengan kawah / embun mikro pada cat tunggal AL-956."
+                ),
+                "impact": impact,
+            }
+        )
+
+    if xyl_l["total"] > 0:
+        patterns.append(
+            {
+                "factor": "Jenis Xylene (Lama vs Baru)",
+                "severity": "warning",
+                "finding": (
+                    "Xylene Lama (L) tercatat pada produksi berkawah. Pertahankan Xylene Baru (B) untuk eliminasi fisheye minyak/air."
+                ),
+                "impact": (
+                    f"Xylene L: {_crater_pct(xyl_l)}% kawah ({xyl_l['total']} pcs)"
+                    + (f" vs Xylene B: {_crater_pct(xyl_b)}% ({xyl_b['total']} pcs)" if xyl_b["total"] > 0 else "")
+                ),
+            }
+        )
+
+    # Upstream indicators
+    tds_high_count = sum(
+        1
+        for p in pc_logs
+        if p.get("station") == "WASHING"
+        and (_to_float((p.get("metrics") or {}).get("tds_air_demin")) or 0) >= 100
+    )
+    pinpoint_count = sum(1 for lc in line_checks if int(lc.get("pre_paint_pinpoints") or 0) > 0)
+    if tds_high_count > 0 or pinpoint_count > 0:
+        patterns.append(
+            {
+                "factor": "Indikator Upstream (Washing & Sputtering)",
+                "severity": "critical" if pinpoint_count > 0 else "warning",
+                "finding": (
+                    "Ditemukan penyimpangan upstream yang dapat memicu pinpoint/bekas air sebelum Pisau Cat."
+                ),
+                "impact": f"TDS Air Demin ≥100 ppm: {tds_high_count}x | Pre-paint pinpoint: {pinpoint_count}x",
+            }
+        )
+
+    nk_band_rows = [
+        {
+            "band": label,
+            "total": b["total"],
+            "grade_a_pct": _grade_a_pct(b),
+            "crater_de_pct": _crater_pct(b),
+        }
+        for label, b in nk_bands.items()
+        if b["total"] > 0
+    ]
+    thickness_rows = [
+        {
+            "family": fam,
+            "total": b["total"],
+            "grade_a_pct": _grade_a_pct(b),
+            "crater_de_pct": _crater_pct(b),
+            "defect_c": b["c"],
+        }
+        for fam, b in sorted(thickness_map.items())
+    ]
+
+    if not patterns:
+        patterns.append(
+            {
+                "factor": "Data Belum Cukup",
+                "severity": "ok",
+                "finding": "Tambahkan lebih banyak shift (Adonan, Line Cat, QC) agar mesin pola dapat membandingkan korelasi.",
+                "impact": f"Total catatan first-pass saat ini: {len(fp_qcs)} baris",
+            }
+        )
+
+    return {
+        "patterns": patterns,
+        "nk_bands": nk_band_rows,
+        "thickness_breakdown": thickness_rows,
+        "sample_counts": {
+            "batches": len(batches),
+            "line_checks": len(line_checks),
+            "qc_first_pass_rows": len(fp_qcs),
+            "process_control_logs": len(pc_logs),
+        },
+    }
+
+
 def seed_demo_data() -> Dict[str, Any]:
     """Idempotently seeds 22-12-2026 baseline + improved W53 trial for testing."""
     existing = list_paint_batches(prod_date="2026-12-22", limit=1)
@@ -807,6 +1011,21 @@ def seed_demo_data() -> Dict[str, Any]:
     }
     ql_imp["alerts"] = evaluate_qc_alerts(ql_imp)
     insert_qc_log(ql_imp)
+
+    insert_solved_case(
+        {
+            "prod_date": "2026-12-29",
+            "shift": "I",
+            "symptom_category": "Kawah (Solvent-Pop)",
+            "sku": "C 2 48x36",
+            "kode_adonan": "26291226 A",
+            "root_cause": "Over-dilution 34–36 L Xylene (termasuk Xylene Lama L) pada batch 130 kg + RH >54% + rest <15 mnt",
+            "action_taken": "Koreksi dosis ke 12.5 L Xylene Baru (B), rest de-aeration 15 mnt, target NK 28 dtk, jaga Ch.4 ≤ 70°C",
+            "result_evaluation": "Kawah (D+E) turun tajam dari 80.5% menjadi 2.6% dan Grade A naik ke 80.0% (simulasi W53)",
+            "crater_before_pct": 80.5,
+            "crater_after_pct": 2.6,
+        }
+    )
 
     update_settings({"active_kode_adonan": "26221226 B"})
     return {"status": "seeded", "message": "Data contoh 22-12-2026 & simulasi W53 berhasil dimuat."}

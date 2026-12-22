@@ -88,11 +88,10 @@
 
 ---
 
-## 3. Critical Discrepancy Note: Oven Profile Conflict
+## 3. Confirmed Oven Temperature Reference (Heater Display vs. Glass Surface)
 
-There is a major difference between **two plant documents** for the curing oven:
-1. **`FORM PROCESS CONTROL`** lists **`210 – 235 °C`** across Oven Groups 1–10 (very likely **IR heater element/air setpoint** rather than glass surface temperature).
-2. **`SOP-PRD-AL956-002`** specifies: **Ch.1–3 Heater OFF (Exhaust ON)**, **Ch.4: 65–70 °C**, **Ch.5–6: 90–105 °C**, **Ch.7–10: 140–145 °C**.
-3. **`Fenzi Duralux AL-956 TDS`** specifies curing glass temperature of **`130 – 150 °C`** for `2'30" - 3'30"`.
+Confirmed by PT. Intan Safety Glass for the **Aluminum (`Al`) mirror line**:
+1. **`FORM PROCESS CONTROL` (`210 – 235 °C` across Oven Groups 1–10):** **IR Oven Heater Display Setpoint** (emitter reading, NOT glass temperature).
+2. **`SOP-PRD-AL956-002` (`Ch.1–3 Heater OFF / Exhaust ON`, `Ch.4: 65–70 °C`, `Ch.5–6: 90–105 °C`, `Ch.7–10: 140–145 °C`) & `Fenzi AL-956 TDS` (`130 – 150 °C` for `2'30" - 3'30"`):** **Actual Glass Surface Temperature** profile.
 
-**Agent Rule:** Always flag **rapid flash-off / solvent-pop crater risk** if early oven zones (`Ch.1–4` or `Group 1&2`) run hotter than intended, and remind engineers to verify whether logged readings are **heater setpoint (°C)** or **actual glass temperature (°C)** using an IR gun / datapaq probe.
+**Agent Rule:** Never treat heater display (`210–235°C`) as glass surface temperature (`65–145°C`). Whenever solvent-pop / crater defects appear, verify actual glass surface temperature exiting flash-off (`Ch.4 ≤ 70°C`) with an IR gun and confirm `Ex Oven 1–4` exhaust airflow is active.

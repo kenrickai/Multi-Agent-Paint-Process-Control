@@ -131,3 +131,16 @@ class ProcessControlCreate(BaseModel):
     metrics: Dict[str, Any] = Field(default_factory=dict)
     issue_note: Optional[str] = None
     action_note: Optional[str] = None
+
+
+class SolvedCaseCreate(BaseModel):
+    prod_date: str
+    shift: Optional[str] = "I"
+    symptom_category: str
+    sku: Optional[str] = None
+    kode_adonan: Optional[str] = None
+    root_cause: str
+    action_taken: str
+    result_evaluation: Optional[str] = None
+    crater_before_pct: Optional[float] = None
+    crater_after_pct: Optional[float] = None

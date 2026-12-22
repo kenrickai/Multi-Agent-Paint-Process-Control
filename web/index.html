@@ -441,17 +441,67 @@
       </div>
 
       <div class="card">
-        <h3>Tanya AI QC Agent</h3>
+        <h3>Temuan Pola Data Otomatis</h3>
+        <div id="patterns-list" class="suggestion-list"><div class="empty-msg">Belum ada pola data.</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <h3>Tanya AI QC Agent (Multi-Agent)</h3>
+          <span class="badge badge-info" id="agent-mode-pill">Multi-Agent Lokal</span>
+        </div>
+        <div id="specialists-grid" class="spec-grid hidden"></div>
         <div class="chip-row quick-prompts">
           <button type="button" class="chip-btn" data-q="Kenapa kawah D/E tinggi hari ini?">Kenapa kawah tinggi?</button>
+          <button type="button" class="chip-btn" data-q="Cek risiko upstream washing & sputtering Al">Cek Washing &amp; Sputter</button>
           <button type="button" class="chip-btn" data-q="Apakah target NK minggu ini sudah optimal?">Evaluasi NK mingguan</button>
-          <button type="button" class="chip-btn" data-q="Cek penyimpangan SOP & oven profile">Cek SOP &amp; Oven</button>
+          <button type="button" class="chip-btn" data-q="Cek risiko solvent-pop & profil oven">Cek Oven &amp; Cat</button>
         </div>
         <div class="ask-box">
-          <input id="ask-input" type="text" placeholder="Tanyakan kondisi line, kawah, NK, atau SOP..." />
+          <input id="ask-input" type="text" placeholder="Tanyakan kondisi line, kawah, sputtering Al, NK, atau oven..." />
           <button id="btn-ask" type="button" class="btn-primary">Tanya</button>
         </div>
         <pre id="ask-answer" class="ai-answer hidden"></pre>
+      </div>
+
+      <div class="card">
+        <h3>Memori Kasus Terselesaikan</h3>
+        <details class="collapsible">
+          <summary>+ Simpan Kasus yang Sudah Teratasi</summary>
+          <form id="form-case" class="form-grid" style="margin-top:8px;">
+            <div class="field">
+              <label>Kategori Gejala</label>
+              <select id="c-cat">
+                <option value="Kawah (Solvent-Pop)">Kawah (Solvent-Pop)</option>
+                <option value="Kawah (Fisheye)">Kawah (Fisheye)</option>
+                <option value="Pinpoint (Upstream)">Pinpoint (Upstream)</option>
+                <option value="Gelembung Udara">Gelembung Udara</option>
+                <option value="Baret / Gores">Baret / Gores</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>SKU (Opsional)</label>
+              <input id="c-sku" type="text" placeholder="mis. C 2 48x36" />
+            </div>
+            <div class="field full">
+              <label>Akar Masalah</label>
+              <input id="c-root" type="text" placeholder="mis. Xylene 34L / 130kg + RH 56%" required />
+            </div>
+            <div class="field full">
+              <label>Tindakan yang Berhasil</label>
+              <input id="c-action" type="text" placeholder="mis. Koreksi ke 12.5 L Xylene B, rest 15 mnt" required />
+            </div>
+            <div class="field full">
+              <label>Hasil Evaluasi</label>
+              <input id="c-eval" type="text" placeholder="mis. Kawah turun dari 80% ke 3%" />
+            </div>
+            <div class="field full">
+              <button type="submit" class="btn-primary">Simpan ke Memori</button>
+            </div>
+          </form>
+        </details>
+        <div id="list-cases" class="record-list"><div class="empty-msg">Belum ada kasus tersimpan.</div></div>
       </div>
     </section>
   </main>

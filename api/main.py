@@ -5,12 +5,13 @@ from fastapi import FastAPI, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from agent.mirror_qc_agent import ask_qc_agent
+from agent.mirror_qc_agent import run_multi_agent_analysis
 from api.analytics import (
     evaluate_batch_alerts,
     evaluate_line_alerts,
     evaluate_process_control,
     evaluate_qc_alerts,
+    get_pattern_analysis,
     get_shift_summary,
     get_weekly_trial_scorecard,
     iso_week_code,
@@ -25,10 +26,12 @@ from api.database import (
     insert_paint_batch,
     insert_process_control,
     insert_qc_log,
+    insert_solved_case,
     list_line_checks,
     list_paint_batches,
     list_process_control,
     list_qc_logs,
+    list_solved_cases,
     update_settings,
 )
 from api.schemas import (
@@ -38,6 +41,7 @@ from api.schemas import (
     ProcessControlCreate,
     QcLogCreate,
     SettingsUpdate,
+    SolvedCaseCreate,
     TelemetryPayload,
 )
 
@@ -134,9 +138,10 @@ def ask_agent(req: AskRequest):
     analytics_context = {
         "shift_summary": get_shift_summary(prod_date=req.prod_date, shift=req.shift),
         "weekly_trials": get_weekly_trial_scorecard(),
+        "patterns": get_pattern_analysis(),
+        "solved_cases": list_solved_cases(limit=20),
     }
-    answer = ask_qc_agent(req.question, recent, analytics_context=analytics_context)
-    return {"answer": answer}
+    return run_multi_agent_analysis(req.question, recent, analytics_context=analytics_context)
 
 
 # --- Settings ---
@@ -248,6 +253,22 @@ def api_analytics_summary(prod_date: Optional[str] = Query(None), shift: Optiona
 @app.get("/api/analytics/weekly-trials")
 def api_analytics_weekly_trials():
     return get_weekly_trial_scorecard()
+
+
+@app.get("/api/analytics/patterns")
+def api_analytics_patterns():
+    return get_pattern_analysis()
+
+
+# --- Solved-Case Memory ---
+@app.get("/api/cases")
+def api_list_cases(symptom: Optional[str] = Query(None)):
+    return list_solved_cases(symptom_category=symptom)
+
+
+@app.post("/api/cases")
+def api_create_case(item: SolvedCaseCreate):
+    return insert_solved_case(item.model_dump())
 
 
 # --- Demo Utilities ---

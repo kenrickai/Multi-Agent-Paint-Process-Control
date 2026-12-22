@@ -159,6 +159,21 @@ def init_db() -> None:
                 created_at TEXT NOT NULL,
                 payload_json TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS solved_cases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                prod_date TEXT NOT NULL,
+                shift TEXT,
+                symptom_category TEXT NOT NULL,
+                sku TEXT,
+                kode_adonan TEXT,
+                root_cause TEXT NOT NULL,
+                action_taken TEXT NOT NULL,
+                result_evaluation TEXT,
+                crater_before_pct REAL,
+                crater_after_pct REAL
+            );
             """
         )
         now = _now_iso()
@@ -559,6 +574,59 @@ def list_raw_telemetry(limit: int = 10) -> List[Dict[str, Any]]:
         conn.close()
 
 
+def insert_solved_case(data: Dict[str, Any]) -> Dict[str, Any]:
+    init_db()
+    conn = _connect()
+    try:
+        created_at = _now_iso()
+        cur = conn.execute(
+            """
+            INSERT INTO solved_cases (
+                created_at, prod_date, shift, symptom_category, sku,
+                kode_adonan, root_cause, action_taken, result_evaluation,
+                crater_before_pct, crater_after_pct
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                created_at,
+                data["prod_date"],
+                data.get("shift"),
+                data["symptom_category"],
+                data.get("sku"),
+                data.get("kode_adonan"),
+                data["root_cause"],
+                data["action_taken"],
+                data.get("result_evaluation"),
+                data.get("crater_before_pct"),
+                data.get("crater_after_pct"),
+            ),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM solved_cases WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return dict(row)
+    finally:
+        conn.close()
+
+
+def list_solved_cases(symptom_category: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+    init_db()
+    clauses, params = [], []
+    if symptom_category:
+        clauses.append("LOWER(symptom_category) LIKE ?")
+        params.append(f"%{symptom_category.strip().lower()}%")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.append(limit)
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            f"SELECT * FROM solved_cases {where} ORDER BY prod_date DESC, id DESC LIMIT ?",
+            params,
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
 def clear_all_data() -> None:
     """Clears all operational records while preserving settings."""
     init_db()
@@ -570,6 +638,7 @@ def clear_all_data() -> None:
             "qc_hourly",
             "process_control_logs",
             "raw_telemetry",
+            "solved_cases",
         ]:
             conn.execute(f"DELETE FROM {table}")
         conn.commit()

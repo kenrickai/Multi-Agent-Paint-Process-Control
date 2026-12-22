@@ -1,6 +1,9 @@
+import json
 import os
+import urllib.error
+import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / "knowledge"
 
@@ -9,6 +12,8 @@ CORE_KNOWLEDGE_FILES = [
     "fenzi_al956_tds_coa.md",
     "forms_and_qc_grading.md",
     "process_control_line_specs.md",
+    "sputtering_and_washing_playbook.md",
+    "curtain_coating_paint_science.md",
 ]
 
 
@@ -31,72 +36,325 @@ def _load_knowledge() -> str:
     return "\n\n---\n\n".join(parts)
 
 
-def _local_rule_engine_answer(question: str, analytics_context: Optional[Dict[str, Any]]) -> str:
-    """Produces a structured Bahasa Indonesia diagnostic answer from stitched SQLite data."""
-    if not analytics_context:
-        return (
-            "Belum ada ringkasan data shift yang tersedia. "
-            "Silakan input data di tab Adonan, Line Cat, QC, atau klik 'Muat Data Contoh' di tab Analisis.\n\n"
-            "(Mode lokal aktif — atur GCP_PROJECT_ID untuk mengaktifkan Gemini AI penuh.)"
+def _call_llm(system_instruction: str, user_prompt: str) -> Tuple[Optional[str], str]:
+    """Tries GEMINI_API_KEY first, then Vertex AI (GCP_PROJECT_ID), else returns local mode."""
+    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    api_key = os.getenv("GEMINI_API_KEY")
+
+    if api_key:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+            body = {
+                "system_instruction": {"parts": [{"text": system_instruction}]},
+                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                "generationConfig": {"temperature": 0.2},
+            }
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            return text, "gemini_api"
+        except Exception as e:
+            return f"[Gemini API fallback: {e}]", "local_multi_agent"
+
+    project_id = os.getenv("GCP_PROJECT_ID")
+    location = os.getenv("GCP_LOCATION", "asia-southeast2")
+    if project_id:
+        try:
+            import vertexai
+            from vertexai.generative_models import GenerativeModel
+
+            vertexai.init(project=project_id, location=location)
+            model = GenerativeModel(model_name)
+            response = model.generate_content(f"{system_instruction}\n\n{user_prompt}")
+            return response.text, "vertex_ai"
+        except Exception as e:
+            return f"[Vertex AI fallback: {e}]", "local_multi_agent"
+
+    return None, "local_multi_agent"
+
+
+def _analyze_sputter_washing(analytics_context: Dict[str, Any]) -> Dict[str, Any]:
+    """Deterministic specialist pre-diagnostic for Washing & 7-Chamber Aluminum Sputtering."""
+    shift_sum = analytics_context.get("shift_summary") or {}
+    timeline = shift_sum.get("timeline") or []
+    oos = shift_sum.get("process_oos") or []
+    top_defects = shift_sum.get("top_defects_c") or []
+
+    findings: List[str] = []
+    risk = "RENDAH"
+
+    pinpoints_total = sum(int(t.get("pre_paint_pinpoints") or 0) for t in timeline)
+    if pinpoints_total > 0:
+        risk = "TINGGI"
+        findings.append(
+            f"Terdeteksi {pinpoints_total} pre-paint pinpoint sebelum Pisau Cat — fokus utama pada Station Washing "
+            "(TDS/pH Air Demin, air knife) & target Al (arcing/spatter >350 V). JANGAN ubah racikan cat dulu."
         )
 
+    washing_oos = [x for x in oos if "WASHING" in x.upper()]
+    chamber_oos = [x for x in oos if "CHAMBER" in x.upper()]
+    if washing_oos:
+        risk = "TINGGI" if any("TDS" in w.upper() for w in washing_oos) else ("SEDANG" if risk == "RENDAH" else risk)
+        findings.append("Penyimpangan Station Washing: " + " | ".join(washing_oos[:3]))
+    if chamber_oos:
+        risk = "TINGGI"
+        findings.append("Penyimpangan Station Chamber Sputtering Al: " + " | ".join(chamber_oos[:3]))
+
+    scratch_defects = [d for d in top_defects if "BARET" in d["defect"].upper() or "BEKAS AIR" in d["defect"].upper()]
+    if scratch_defects:
+        if risk == "RENDAH":
+            risk = "SEDANG"
+        dtxt = ", ".join(f"{d['defect']} ({d['qty']} pcs)" for d in scratch_defects)
+        findings.append(
+            f"Defect C terkait upstream: {dtxt}. Verifikasi Setting Ketinggian Sikat setelah ganti tebal kaca "
+            "(C 2/3/4/5) serta karpet gosok manual & air bilas demin."
+        )
+
+    if not findings:
+        findings.append(
+            "Tidak ada tanda kuat masalah upstream (pre-paint pinpoint = 0 dan belum ada OOS kritikal Washing/Chamber)."
+        )
+
+    summary = (
+        "Risiko upstream tinggi — investigasi Washing & Sputtering Al sebelum ubah cat."
+        if risk == "TINGGI"
+        else ("Perlu pengecekan ringan pada Washing/Sikat." if risk == "SEDANG" else "Upstream Washing & Sputtering Al terlihat stabil.")
+    )
+    return {
+        "role": "Spesialis Washing & Sputtering Al",
+        "risk": risk,
+        "summary": summary,
+        "findings": findings,
+    }
+
+
+def _analyze_paint_oven(analytics_context: Dict[str, Any]) -> Dict[str, Any]:
+    """Deterministic specialist pre-diagnostic for Fenzi AL-956 Curtain Coating & Oven."""
     shift_sum = analytics_context.get("shift_summary") or {}
-    weekly = analytics_context.get("weekly_trials") or {}
     kpis = shift_sum.get("kpis") or {}
     fp = kpis.get("first_pass") or {}
+    timeline = shift_sum.get("timeline") or []
     suggestions = shift_sum.get("suggestions") or []
-    oos_items = shift_sum.get("process_oos") or []
-    top_skus = shift_sum.get("top_crater_skus") or []
+    oos = shift_sum.get("process_oos") or []
+    patterns = (analytics_context.get("patterns") or {}).get("patterns") or []
 
-    lines: List[str] = [
-        f"Analisis Data Mirror Line ({shift_sum.get('prod_date') or 'Semua Tanggal'}"
+    findings: List[str] = []
+    risk = "RENDAH"
+    mechanisms: List[str] = []
+
+    crater_cnt = int(fp.get("d") or 0) + int(fp.get("e") or 0)
+    crater_pct = float(kpis.get("crater_de_pct") or 0.0)
+    avg_nk = kpis.get("avg_nk_bak")
+    avg_rh = kpis.get("avg_booth_rh")
+    avg_temp = kpis.get("avg_booth_temp")
+
+    has_over_dil = any("OVER-DILUT" in (s.get("title", "") + s.get("detail", "")).upper() for s in suggestions) or any(
+        "OVER-DILUT" in (p.get("factor", "") + p.get("finding", "")).upper() for p in patterns
+    )
+    has_reused_x = any("XYLENE LAMA" in (s.get("title", "")).upper() for s in suggestions)
+    has_oven_hot = any((t.get("oven_ch4_temp_c") or 0) > 70 for t in timeline) or any("OVEN" in x.upper() for x in oos)
+    has_ng_curtain = any(any("TIRAI / BUSA NG" in a.upper() for a in (t.get("alerts") or [])) for t in timeline)
+
+    if has_over_dil:
+        risk = "TINGGI"
+        mechanisms.append("Solvent-Pop (Kawah Didih Pelarut)")
+        findings.append(
+            "Dosis Xylene melewati batas SOP-PRD-AL956-002 (maks. 15.5 L/130 kg). "
+            "Pelarut berlebih pada single-coat AL-956 memicu solvent-pop di oven."
+        )
+    if has_reused_x or (avg_rh is not None and avg_rh > 50):
+        risk = "TINGGI" if crater_cnt > 10 else ("SEDANG" if risk == "RENDAH" else risk)
+        mechanisms.append("Surface-Tension / Fisheye (Minyak-Kelembapan)")
+        reasons = []
+        if has_reused_x:
+            reasons.append("pemakaian Xylene Lama (L)")
+        if avg_rh is not None and avg_rh > 50:
+            reasons.append(f"RH ruang cat tinggi ({avg_rh}% > 50%)")
+        findings.append("Risiko kawah fisheye akibat " + " & ".join(reasons) + ".")
+    if has_ng_curtain:
+        if risk == "RENDAH":
+            risk = "SEDANG"
+        mechanisms.append("Gelembung Udara / Busa (Air-Bubble Pinhole)")
+        findings.append(
+            "Tirai/busa NG tercatat — periksa rest de-aeration (15 mnt drum, 10 mnt Tong, 5 mnt Bak), "
+            "pipa tuang tercelup 30–50 mm, dan filter 100–150 mesh."
+        )
+    if has_oven_hot:
+        if risk == "RENDAH":
+            risk = "SEDANG"
+        findings.append(
+            "Catatan Oven: Display heater Form Process Control (210–235°C) ≠ suhu permukaan kaca SOP (Ch.4 ≤70°C). "
+            "Ukur suhu permukaan kaca keluar flash-off dengan IR gun & pastikan Ex Oven 1–4 aktif."
+        )
+
+    if avg_nk is not None and avg_nk < 25:
+        if risk == "RENDAH":
+            risk = "SEDANG"
+        findings.append(
+            f"Rata-rata NK Bak {avg_nk} dtk (<25 dtk). Pada suhu booth {avg_temp or '-'}°C, "
+            "risiko tirai terlalu tipis/pecah dan solvent-pop meningkat."
+        )
+
+    transitions = [t for t in timeline if t.get("is_transition")]
+    if transitions:
+        findings.append(
+            f"Terdapat {len(transitions)} jam transisi A→B. Dengan kapasitas sistem 340 L (Tong 8 + Bak 12 pail @17 L), "
+            "pisahkan jam transisi ini saat mengevaluasi target NK mingguan."
+        )
+
+    if crater_cnt > 10:
+        risk = "TINGGI"
+        findings.insert(0, f"Kawah (D+E) = {crater_cnt} pcs ({crater_pct}%). Melewati ambang eskalasi >10 pcs/jam.")
+
+    if not findings:
+        findings.append("Parameter cat AL-956, viskositas NK-2, RH, dan oven terlihat berada dalam koridor normal.")
+
+    likely_mechanism = " + ".join(mechanisms) if mechanisms else "Belum terindikasi kuat"
+    summary = (
+        f"Risiko cat/oven {risk.lower()} — dugaan mekanisme utama: {likely_mechanism}."
+        if mechanisms
+        else f"Risiko cat/oven {risk.lower()}."
+    )
+    return {
+        "role": "Spesialis Cat AL-956 & Oven",
+        "risk": risk,
+        "likely_mechanism": likely_mechanism,
+        "summary": summary,
+        "findings": findings,
+    }
+
+
+def _match_solved_cases(question: str, analytics_context: Dict[str, Any]) -> List[Dict[str, Any]]:
+    cases = analytics_context.get("solved_cases") or []
+    if not cases:
+        return []
+    q_words = [w for w in question.lower().replace(",", " ").replace("?", " ").split() if len(w) >= 3]
+    scored = []
+    for c in cases:
+        blob = " ".join(
+            str(c.get(k) or "") for k in ("symptom_category", "sku", "root_cause", "action_taken", "result_evaluation")
+        ).lower()
+        score = sum(1 for w in q_words if w in blob)
+        if score > 0 or "kawah" in blob:
+            scored.append((score, c))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [c for _, c in scored[:3]]
+
+
+def _format_local_lead_answer(
+    question: str,
+    analytics_context: Dict[str, Any],
+    sputter_diag: Dict[str, Any],
+    paint_diag: Dict[str, Any],
+    matched_cases: List[Dict[str, Any]],
+) -> str:
+    shift_sum = analytics_context.get("shift_summary") or {}
+    weekly = analytics_context.get("weekly_trials") or {}
+    patterns = (analytics_context.get("patterns") or {}).get("patterns") or []
+    kpis = shift_sum.get("kpis") or {}
+    fp = kpis.get("first_pass") or {}
+
+    lines = [
+        f"RINGKASAN LEAD QC ENGINEER — PT. Intan Safety Glass ({shift_sum.get('prod_date') or 'Semua Tanggal'}"
         + (f", Shift {shift_sum['shift']}" if shift_sum.get("shift") else "")
         + ")",
+        f"First-Pass: {fp.get('total', 0)} pcs | Grade A: {kpis.get('grade_a_pct', 0)}% | "
+        f"Good A+B: {kpis.get('good_ab_pct', 0)}% | Kawah D+E: {fp.get('d', 0) + fp.get('e', 0)} pcs ({kpis.get('crater_de_pct', 0)}%)",
         "",
-        f"1. Ringkasan Kualitas First-Pass: Total {fp.get('total', 0)} pcs | "
-        f"Grade A: {fp.get('a', 0)} ({kpis.get('grade_a_pct', 0)}%) | "
-        f"Good A+B: {kpis.get('good_ab_pct', 0)}% | "
-        f"Kawah D+E: {fp.get('d', 0) + fp.get('e', 0)} ({kpis.get('crater_de_pct', 0)}%).",
-        f"2. Kondisi Line Cat: Target NK {shift_sum.get('target_nk_sec', '-')} dtk | "
-        f"Rata-rata NK Bak: {kpis.get('avg_nk_bak') or '-'} dtk "
-        f"(min {kpis.get('min_nk_bak') or '-'}, maks {kpis.get('max_nk_bak') or '-'}) | "
-        f"Suhu Booth: {kpis.get('avg_booth_temp') or '-'}°C | RH: {kpis.get('avg_booth_rh') or '-'}%.",
+        f"1) {sputter_diag['role']} [Risiko: {sputter_diag['risk']}]",
     ]
-
-    if top_skus:
-        sku_txt = ", ".join(f"{x['sku']} ({x['qty']} pcs)" for x in top_skus[:3])
-        lines.append(f"3. SKU Paling Banyak Kawah: {sku_txt}.")
-
-    if oos_items:
-        lines.append(f"4. Penyimpangan Form Process Control ({len(oos_items)} temuan): " + " ; ".join(oos_items[:3]))
-
-    if suggestions:
-        lines.append("")
-        lines.append("Saran Tindakan Prioritas:")
-        for s in suggestions[:4]:
-            icon = "[KRITIS]" if s["severity"] == "critical" else ("[WASPADA]" if s["severity"] == "warning" else "[OK]")
-            lines.append(f"- {icon} {s['title']}: {s['detail']}")
-
-    rec = weekly.get("recommendation")
-    if rec:
-        lines.append("")
-        lines.append(f"Rekomendasi Target NK Mingguan: {rec}")
-
-    q_lower = question.lower()
-    if "oven" in q_lower:
-        lines.append("")
-        lines.append(
-            "Catatan Penting Oven: Form Process Control mencatat 210–235°C (Group 1–10), "
-            "sedangkan SOP-PRD-AL956-002 menulis Ch.1–3 OFF, Ch.4: 65–70°C, Ch.7–10: 140–145°C. "
-            "Mohon verifikasi apakah angka tersebut adalah setpoint heater atau suhu permukaan kaca (risiko solvent-pop)."
-        )
+    for f in sputter_diag["findings"][:3]:
+        lines.append(f"   • {f}")
 
     lines.append("")
     lines.append(
-        "(Catatan: Dijawab oleh mesin analisis lokal dari database SQLite. "
-        "Tambahkan GCP_PROJECT_ID di environment untuk mengaktifkan Gemini AI penuh.)"
+        f"2) {paint_diag['role']} [Risiko: {paint_diag['risk']}] — Dugaan: {paint_diag['likely_mechanism']}"
+    )
+    for f in paint_diag["findings"][:4]:
+        lines.append(f"   • {f}")
+
+    if patterns:
+        lines.append("")
+        lines.append("3) Pola Data Historis:")
+        for p in patterns[:3]:
+            lines.append(f"   • {p['factor']}: {p['impact']}")
+
+    if matched_cases:
+        lines.append("")
+        lines.append("4) Memori Kasus Terselesaikan yang Relevan:")
+        for c in matched_cases[:2]:
+            lines.append(
+                f"   • [{c.get('prod_date')}] {c.get('symptom_category')}: {c.get('action_taken')} "
+                f"→ {c.get('result_evaluation') or ''}"
+            )
+
+    if weekly.get("recommendation"):
+        lines.append("")
+        lines.append(f"5) Rekomendasi Target NK Mingguan:\n   {weekly['recommendation']}")
+
+    lines.append("")
+    lines.append(
+        "(Mode Multi-Agent Lokal aktif. Isi GEMINI_API_KEY atau GCP_PROJECT_ID di .env untuk analisis penalaran Gemini AI penuh.)"
     )
     return "\n".join(lines)
+
+
+def run_multi_agent_analysis(
+    question: str,
+    recent_logs: List[Dict[str, Any]],
+    analytics_context: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Coordinates 2 domain specialists + statistical patterns + solved-case memory + Lead QC Engineer."""
+    ctx = analytics_context or {}
+    sputter_diag = _analyze_sputter_washing(ctx)
+    paint_diag = _analyze_paint_oven(ctx)
+    matched_cases = _match_solved_cases(question, ctx)
+
+    knowledge_text = _load_knowledge()
+    system_instruction = f"""You are the Lead QC Engineering Coordinator for PT. Intan Safety Glass (Aluminum Magnetron Sputtering Mirror Line + Single-Coat Fenzi Duralux AL-956 Paint).
+Reply clearly, concisely, and practically in Bahasa Indonesia (unless the user writes in English).
+Ground every conclusion strictly in the knowledge playbooks, specialist diagnostics, statistical patterns, solved-case memory, and telemetry below.
+Always distinguish:
+- Upstream Washing / Aluminum Sputtering defects (pre-paint pinpoints, Demin TDS >= 100 ppm, vacuum leaks, Al target arcing > 350 V, brush height for C 2/3/4/5).
+- Paint / Curtain Coater / Oven defects (Fisheye from Xylene L/RH > 50%, Solvent-Pop from over-dilution > 15.5 L/130 kg or flash-off glass > 70°C, Air-Bubble pinhole from skipped rest, Curtain break).
+- Remember confirmed Oven fact: FORM PROCESS CONTROL (210–235°C) = IR heater display setpoint; SOP (65–145°C) = actual glass surface temperature.
+- Remember tank constants: 1 pail = 17 L, Tong Kecil = 8 pail (136 L), Bak Cat = 12 pail (204 L), Pisau Cat → QC = 3–4 menit.
+
+{knowledge_text}
+"""
+    user_prompt = (
+        f"Pertanyaan: {question}\n\n"
+        f"Diagnosa Spesialis Washing & Sputtering Al:\n{json.dumps(sputter_diag, ensure_ascii=False)}\n\n"
+        f"Diagnosa Spesialis Cat AL-956 & Oven:\n{json.dumps(paint_diag, ensure_ascii=False)}\n\n"
+        f"Pola Data Statistik:\n{json.dumps(ctx.get('patterns') or {}, ensure_ascii=False)}\n\n"
+        f"Scorecard Mingguan:\n{json.dumps(ctx.get('weekly_trials') or {}, ensure_ascii=False)}\n\n"
+        f"Memori Kasus Terselesaikan:\n{json.dumps(matched_cases, ensure_ascii=False)}\n\n"
+        f"Ringkasan Shift:\n{json.dumps(ctx.get('shift_summary') or {}, ensure_ascii=False)}\n\n"
+        f"Log Telemetry Terbaru ({len(recent_logs)} baris):\n{json.dumps(recent_logs, ensure_ascii=False)}"
+    )
+
+    llm_text, mode = _call_llm(system_instruction, user_prompt)
+    if llm_text and mode in ("gemini_api", "vertex_ai"):
+        answer = llm_text
+    else:
+        local_ans = _format_local_lead_answer(question, ctx, sputter_diag, paint_diag, matched_cases)
+        answer = f"{llm_text}\n\n{local_ans}" if llm_text else local_ans
+
+    return {
+        "answer": answer,
+        "mode": mode,
+        "specialists": {
+            "sputter_washing": sputter_diag,
+            "paint_oven": paint_diag,
+        },
+        "matched_cases": matched_cases,
+    }
 
 
 def ask_qc_agent(
@@ -104,41 +362,5 @@ def ask_qc_agent(
     recent_logs: List[Dict[str, Any]],
     analytics_context: Optional[Dict[str, Any]] = None,
 ) -> str:
-    """Answers shop-floor QC questions using Vertex AI Gemini (or smart local rule engine)."""
-    knowledge_text = _load_knowledge()
-    project_id = os.getenv("GCP_PROJECT_ID")
-    location = os.getenv("GCP_LOCATION", "asia-southeast2")
-
-    system_prompt = f"""You are the Mirror Line QC Engineering Agent for PT. Intan Safety Glass.
-Answer concisely, practically, and clearly in Bahasa Indonesia (unless the user asks in English).
-Ground every statement strictly in the SOP, Fenzi TDS/CoA, shop-floor forms (FRM-PM-01, FRM-PM-03, FRM-QCC-04), FORM PROCESS CONTROL (6 stations), QC grading rules (A/B/C/D/E), stitched analytics context, and recent telemetry logs below.
-When viscosity or crater issues (Grades D/E) are reported:
-- Always cross-check actual NK-2 viscosity against BOTH the weekly target and SOP-PRD-AL956-002 limits.
-- Check pre-paint pinpoints (and Washer TDS/pH) before adjusting paint formulation.
-- Check Xylene dosing (130 kg max 15.5 L; 80 kg max 9.5 L) and Xylene type (B=Baru vs L=Lama).
-- Remember line constants: 1 pail = 17 L, Tong Kecil = 8 pail (136 L), Bak Cat = 12 pail (204 L), Pisau Cat → QC = 3–4 menit.
-- Flag the Oven temperature conflict between FORM PROCESS CONTROL (210–235°C) and SOP-PRD-AL956-002 (65–145°C) whenever oven/flash-off is relevant.
-
-{knowledge_text}
-
-Stitched Analytics Context:
-{analytics_context or {}}
-
-Recent Raw Telemetry Logs (last {len(recent_logs)} entries):
-{recent_logs}
-"""
-
-    if project_id:
-        try:
-            import vertexai
-            from vertexai.generative_models import GenerativeModel
-
-            vertexai.init(project=project_id, location=location)
-            model = GenerativeModel("gemini-2.5-flash")
-            response = model.generate_content(f"{system_prompt}\n\nPertanyaan: {question}")
-            return response.text
-        except Exception as e:
-            fallback = _local_rule_engine_answer(question, analytics_context)
-            return f"[Vertex AI fallback: {e}]\n\n{fallback}"
-
-    return _local_rule_engine_answer(question, analytics_context)
+    """Backwards-compatible helper returning only the answer string."""
+    return run_multi_agent_analysis(question, recent_logs, analytics_context=analytics_context)["answer"]
