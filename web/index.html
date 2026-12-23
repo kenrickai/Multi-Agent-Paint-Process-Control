@@ -2,26 +2,26 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0" />
   <title>Mirror QC — PT. Intan Safety Glass</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <!-- Sticky Top Context Bar -->
+  <!-- Sticky Top Bar -->
   <header class="topbar">
     <div class="topbar-row">
       <div class="brand">
         <span class="brand-mark">◆</span>
         <div>
           <div class="brand-name">Mirror QC</div>
-          <div class="brand-sub">PT. Intan Safety Glass</div>
+          <div class="brand-sub" id="mode-subtitle">Mode Operator</div>
         </div>
       </div>
-      <button id="btn-open-settings" class="icon-btn" type="button" title="Pengaturan">⚙ Pengaturan</button>
+      <button id="btn-toggle-mode" class="mode-btn" type="button">📊 Pengawas</button>
     </div>
 
     <div class="context-bar">
-      <input type="date" id="ctx-date" class="ctx-input" />
+      <input type="date" id="ctx-date" class="ctx-input" aria-label="Tanggal Produksi" />
       <div class="shift-toggle" role="group" aria-label="Pilih Shift">
         <button type="button" class="shift-btn active" data-shift="I">Shift I</button>
         <button type="button" class="shift-btn" data-shift="II">Shift II</button>
@@ -30,644 +30,621 @@
 
     <div class="pill-bar">
       <span class="pill pill-target" id="pill-target-nk">Target NK: -- dtk</span>
-      <span class="pill pill-batch" id="pill-active-batch">Adonan Aktif: Belum ada</span>
+      <span class="pill pill-batch" id="pill-active-batch">Adonan: Belum ada</span>
     </div>
   </header>
 
   <main class="container">
-    <!-- Toast / Feedback Banner -->
     <div id="toast" class="toast hidden"></div>
 
-    <!-- TAB 1: ADONAN (FRM-PM-01) -->
-    <section id="tab-adonan" class="tab-panel active">
-      <div class="card">
-        <div class="card-title">
-          <h2>Buat Adonan Cat (FRM-PM-01)</h2>
-          <span class="badge badge-info">Unit: Cat = kg | Xylene = Liter</span>
-        </div>
+    <!-- =================================================== -->
+    <!-- OPERATOR SHELL (Default — 4 Simple Large-Text Tabs) -->
+    <!-- =================================================== -->
+    <div id="operator-shell">
+      <div id="op-feedback" class="feedback-banner hidden"></div>
 
-        <form id="form-batch" class="form-grid">
-          <div class="field full">
-            <label for="b-kode">Kode Adonan (Unik)</label>
-            <div class="inline-group">
-              <input id="b-kode" type="text" placeholder="mis. 26221226 A" required />
-              <button type="button" class="chip-btn" id="btn-suggest-kode">Otomatis</button>
-            </div>
+      <!-- TAB 1: ADONAN (FRM-PM-01) -->
+      <section id="tab-adonan" class="tab-panel active">
+        <div class="card">
+          <div class="card-title">
+            <h2>1. Buat Adonan Cat</h2>
+            <span class="badge badge-info">Cat = kg | Xylene = Liter</span>
           </div>
 
-          <div class="field">
-            <label for="b-drum">No. Batch Drum (CoA)</label>
-            <select id="b-drum-coa-pick" class="coa-pick"><option value="">-- Pilih dari CoA --</option></select>
-            <input id="b-drum" type="text" placeholder="mis. 263825" />
-          </div>
-          <div class="field">
-            <label for="b-drum-date">Tgl Produksi Drum</label>
-            <input id="b-drum-date" type="text" placeholder="mis. 2026-09" />
-          </div>
-          <div id="b-coa-badge" class="coa-badge hidden full"></div>
-
-          <div class="field full">
-            <label>Berat Bahan Cat (kg)</label>
-            <div class="chip-row" data-target="b-kg">
-              <button type="button" class="chip-btn active" data-val="130">130 kg (Awal)</button>
-              <button type="button" class="chip-btn" data-val="80">80 kg (Top-up)</button>
-            </div>
-            <input id="b-kg" type="number" step="0.1" value="130" />
-          </div>
-
-          <div class="field full">
-            <label>Jenis Xylene</label>
-            <div class="chip-row" data-target="b-xtype">
-              <button type="button" class="chip-btn active" data-val="B">Baru (B) — Aman</button>
-              <button type="button" class="chip-btn warn-chip" data-val="L">Lama (L) — Waspada</button>
-            </div>
-            <input id="b-xtype" type="hidden" value="B" />
-          </div>
-
-          <div class="field">
-            <label for="b-xylene">Volume Xylene AKTUAL (Liter)</label>
-            <input id="b-xylene" type="number" step="0.1" placeholder="SOP 130kg: 11–15 L" required />
-          </div>
-          <div class="field">
-            <label for="b-xserial">No. Seri Xylene</label>
-            <select id="b-xylene-coa-pick" class="coa-pick"><option value="">-- Pilih Lot CoA --</option></select>
-            <input id="b-xserial" type="text" placeholder="mis. 00061/00069" />
-          </div>
-
-          <div id="batch-live-warning" class="alert-box hidden full"></div>
-
-          <div class="field">
-            <label for="b-temp">Suhu Booth (°C)</label>
-            <input id="b-temp" type="number" step="0.1" placeholder="25–28°C" />
-          </div>
-          <div class="field">
-            <label for="b-rest">Waktu Istirahat (menit)</label>
-            <input id="b-rest" type="number" step="1" placeholder="Min. 15 mnt" value="15" />
-          </div>
-
-          <div class="field">
-            <label for="b-nk-top">NK-2 Adonan Atas (dtk)</label>
-            <input id="b-nk-top" type="number" step="0.01" placeholder="mis. 26.0" />
-          </div>
-          <div class="field">
-            <label for="b-nk-mid">NK-2 Adonan Tengah (dtk)</label>
-            <input id="b-nk-mid" type="number" step="0.01" placeholder="mis. 26.1" />
-          </div>
-
-          <div class="field full check-row">
-            <label class="big-check"><input id="b-dipstick" type="checkbox" checked /> Dipstick 0 mm (tanpa endapan)</label>
-            <label class="big-check"><input id="b-filter" type="checkbox" checked /> Disaring 100–150 mesh nylon</label>
-          </div>
-
-          <div class="field full">
-            <label for="b-notes">Catatan</label>
-            <input id="b-notes" type="text" placeholder="Opsional" />
-          </div>
-
-          <div class="field full">
-            <button type="submit" class="btn-primary">Simpan Adonan</button>
-          </div>
-        </form>
-      </div>
-
-      <div class="card">
-        <div class="card-title">
-          <h3>Perpustakaan CoA &amp; Scan PDF/Foto</h3>
-          <span class="badge badge-info">Gemini Vision</span>
-        </div>
-        <div class="coa-scan-box">
-          <input id="coa-file" type="file" accept="image/*,application/pdf" />
-          <button id="btn-scan-coa" type="button" class="chip-btn active">Scan CoA (Gemini)</button>
-        </div>
-        <div id="coa-scan-msg" class="info-banner hidden"></div>
-
-        <details id="details-coa-form" class="collapsible">
-          <summary>+ Tambah / Konfirmasi Data CoA Bahan Baku</summary>
-          <form id="form-coa" class="form-grid" style="margin-top:8px;">
+          <form id="form-batch" class="form-stack">
             <div class="field">
-              <label>Tipe Material</label>
-              <select id="coa-type">
-                <option value="PAINT">Cat Fenzi AL-956</option>
-                <option value="XYLENE">Xylene Thinner</option>
-              </select>
+              <label for="b-kode">Kode Adonan</label>
+              <div class="inline-group">
+                <input id="b-kode" type="text" placeholder="Contoh: 26221226 A" required />
+                <button type="button" class="chip-btn" id="btn-suggest-kode">Otomatis</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="b-drum">Pilih Batch Drum Cat (CoA)</label>
+              <select id="b-drum-coa-pick" class="coa-pick"><option value="">-- Pilih Batch Drum --</option></select>
+              <input id="b-drum" type="text" placeholder="Atau ketik nomor batch drum" />
+            </div>
+            <div id="b-coa-badge" class="coa-badge hidden"></div>
+
+            <div class="field">
+              <label>Berat Bahan Cat (kg)</label>
+              <div class="choice-grid-2" data-target="b-kg">
+                <button type="button" class="chip-btn active" data-val="130">130 kg (Awal)</button>
+                <button type="button" class="chip-btn" data-val="80">80 kg (Tambahan)</button>
+              </div>
+              <input id="b-kg" type="number" inputmode="decimal" step="0.1" value="130" />
+            </div>
+
+            <div class="field">
+              <label>Jenis Xylene</label>
+              <div class="choice-grid-2" data-target="b-xtype">
+                <button type="button" class="chip-btn ok-chip active" data-val="B">BARU (B) — Aman</button>
+                <button type="button" class="chip-btn warn-chip" data-val="L">LAMA (L) — Hati-hati</button>
+              </div>
+              <input id="b-xtype" type="hidden" value="B" />
+            </div>
+
+            <div class="field highlight-field">
+              <label for="b-xylene">Jumlah Xylene AKTUAL (Liter)</label>
+              <input id="b-xylene" type="number" inputmode="decimal" step="0.1" placeholder="130kg: 11–15 Liter" required />
+              <span class="helper">Ukur dalam <strong>Liter</strong> (jangan kg). Batas SOP 130 kg maks. 15.5 L.</span>
+            </div>
+
+            <div id="batch-live-warning" class="alert-box hidden"></div>
+
+            <div class="field">
+              <label for="b-nk-top">NK-2 Adonan Atas (detik)</label>
+              <input id="b-nk-top" type="number" inputmode="decimal" step="0.01" placeholder="Contoh: 26.0" />
             </div>
             <div class="field">
-              <label>No. Batch / Seri</label>
-              <input id="coa-batch" type="text" placeholder="mis. 263825" required />
+              <label for="b-nk-mid">NK-2 Adonan Tengah (detik)</label>
+              <input id="b-nk-mid" type="number" inputmode="decimal" step="0.01" placeholder="Contoh: 26.1" />
             </div>
-            <div class="field">
-              <label>Supplier</label>
-              <input id="coa-supplier" type="text" placeholder="Zhejiang Fenzi" />
+
+            <div class="check-stack">
+              <label class="big-check"><input id="b-dipstick" type="checkbox" checked /> Sudah diaduk &amp; dasar drum bersih (0 mm)</label>
+              <label class="big-check"><input id="b-filter" type="checkbox" checked /> Sudah disaring kain 100–150 mesh</label>
             </div>
-            <div class="field">
-              <label>Nama Produk</label>
-              <input id="coa-product" type="text" placeholder="Fenzi Duralux AL-956" />
-            </div>
-            <div class="field">
-              <label>Tgl Produksi</label>
-              <input id="coa-prod-date" type="text" placeholder="YYYY-MM / YYYY-MM-DD" />
-            </div>
-            <div class="field">
-              <label>Tgl Inspeksi</label>
-              <input id="coa-insp-date" type="text" placeholder="YYYY-MM-DD" />
-            </div>
-            <div class="field">
-              <label>FC4 Viskositas @25°C (dtk)</label>
-              <input id="coa-fc4" type="number" step="0.1" placeholder="165–195" />
-            </div>
-            <div class="field">
-              <label>Solids (%)</label>
-              <input id="coa-solids" type="number" step="0.01" placeholder="62–67" />
-            </div>
-            <div class="field">
-              <label>Density (kg/L)</label>
-              <input id="coa-density" type="number" step="0.001" placeholder="1.37–1.42" />
-            </div>
-            <div class="field">
-              <label>Purity Xylene (%)</label>
-              <input id="coa-purity" type="number" step="0.01" placeholder="99.91" />
-            </div>
-            <div class="field">
-              <label>Moisture / Air (%)</label>
-              <input id="coa-moisture" type="number" step="0.001" placeholder="Opsional" />
-            </div>
-            <div class="field">
-              <label>Hasil QC</label>
-              <select id="coa-result">
-                <option value="PASS">PASS</option>
-                <option value="FAIL">FAIL</option>
-              </select>
-            </div>
-            <div class="field full">
-              <label>Catatan</label>
-              <input id="coa-notes" type="text" placeholder="Opsional" />
-            </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Simpan CoA</button>
-            </div>
+
+            <details class="collapsible">
+              <summary>+ Detail Tambahan (Opsional)</summary>
+              <div class="inner-body form-stack">
+                <div class="field">
+                  <label for="b-drum-date">Tanggal Produksi Drum</label>
+                  <input id="b-drum-date" type="text" placeholder="Contoh: 2026-09" />
+                </div>
+                <div class="field">
+                  <label for="b-xserial">No. Seri / Lot Xylene</label>
+                  <select id="b-xylene-coa-pick" class="coa-pick"><option value="">-- Pilih Lot CoA Xylene --</option></select>
+                  <input id="b-xserial" type="text" placeholder="Contoh: B-G2801-4-1" />
+                </div>
+                <div class="field">
+                  <label for="b-temp">Suhu Ruang Cat (°C)</label>
+                  <input id="b-temp" type="number" inputmode="decimal" step="0.1" placeholder="Target 25–28°C" />
+                </div>
+                <div class="field">
+                  <label for="b-rest">Lama Istirahat / Diam (menit)</label>
+                  <input id="b-rest" type="number" inputmode="numeric" step="1" value="15" />
+                </div>
+                <div class="field">
+                  <label for="b-notes">Catatan</label>
+                  <input id="b-notes" type="text" placeholder="Tulis jika ada kondisi khusus" />
+                </div>
+              </div>
+            </details>
+
+            <button type="submit" class="btn-primary">SIMPAN ADONAN</button>
           </form>
-        </details>
-
-        <div id="list-coas" class="record-list"><div class="empty-msg">Memuat perpustakaan CoA...</div></div>
-      </div>
-
-      <div class="card">
-        <h3>Riwayat Adonan Hari Ini</h3>
-        <div id="list-batches" class="record-list"><div class="empty-msg">Belum ada data adonan.</div></div>
-      </div>
-    </section>
-
-    <!-- TAB 2: LINE CAT (FRM-PM-03) -->
-    <section id="tab-line" class="tab-panel">
-      <div class="card">
-        <div class="card-title">
-          <h2>Kontrol Line Cat Per Jam (FRM-PM-03)</h2>
-          <span class="badge badge-info" id="line-cap-hint">1 pail = 17 L | Tong 8 | Bak 12</span>
         </div>
 
-        <details class="collapsible">
-          <summary>Checklist Startup 6 Langkah (SOP-PRD-AL956-002)</summary>
-          <div class="check-stack">
-            <label class="big-check"><input type="checkbox" class="sc-item" data-k="saring" /> 1. Saring 100–150 mesh ke Tong Kecil</label>
-            <label class="big-check"><input type="checkbox" class="sc-item" data-k="mix_tong" /> 2. Mix Tong Kecil 8–10 mnt (Valve A TUTUP)</label>
-            <label class="big-check"><input type="checkbox" class="sc-item" data-k="rest_tong" /> 3. Rest Tong Kecil 10 mnt (Motor OFF)</label>
-            <label class="big-check"><input type="checkbox" class="sc-item" data-k="fill_bak" /> 4. Isi Bak Cat via pipa tercelup 30–50 mm (Pompa OFF)</label>
-            <label class="big-check"><input type="checkbox" class="sc-item" data-k="rest_bak" /> 5. Rest Bak Cat 5 mnt</label>
-            <label class="big-check"><input type="checkbox" class="sc-item" data-k="sirkulasi" /> 6. Sirkulasi Pisau Cat lancar & tanpa busa</label>
-          </div>
-        </details>
+        <div class="card">
+          <h3>Catatan Adonan Hari Ini</h3>
+          <div id="list-batches" class="record-list"><div class="empty-msg">Belum ada data hari ini.</div></div>
+        </div>
+      </section>
 
-        <form id="form-line" class="form-grid">
-          <div class="field">
-            <label for="l-hour">Jam</label>
-            <select id="l-hour" class="hour-select"></select>
-          </div>
-          <div class="field">
-            <label for="l-kode">Kode Adonan Aktif</label>
-            <input id="l-kode" type="text" placeholder="Otomatis dari Adonan" />
+      <!-- TAB 2: LINE CAT (FRM-PM-03) -->
+      <section id="tab-line" class="tab-panel">
+        <div class="card">
+          <div class="card-title">
+            <h2>2. Cek Line Cat Per Jam</h2>
+            <span class="badge badge-info" id="line-cap-hint">1 pail = 17 L</span>
           </div>
 
-          <div class="field full check-row">
-            <label class="big-check"><input id="l-transition" type="checkbox" /> Sedang Transisi Adonan (A &rarr; B)?</label>
-          </div>
-
-          <div class="field">
-            <label for="l-pails">Isi Tong (Pail)</label>
-            <input id="l-pails" type="number" step="0.5" placeholder="0–8 pail" />
-            <small id="l-pails-liter" class="helper">0 pail = 0 Liter</small>
-          </div>
-          <div class="field">
-            <label for="l-pinpoint">Pinpoint Pre-Paint (pcs)</label>
-            <input id="l-pinpoint" type="number" step="1" min="0" value="0" />
-          </div>
-
-          <div class="field">
-            <label for="l-nk-tong">NK-2 di Tong (dtk)</label>
-            <input id="l-nk-tong" type="number" step="0.01" placeholder="dtk" />
-          </div>
-          <div class="field">
-            <label for="l-nk-bak">NK-2 di Bak (dtk)</label>
-            <input id="l-nk-bak" type="number" step="0.01" placeholder="Wajib cek/jam" />
-          </div>
-
-          <div class="field">
-            <label for="l-temp">Suhu Ruang Cat (°C)</label>
-            <input id="l-temp" type="number" step="0.1" placeholder="Target 25–28°C" />
-          </div>
-          <div class="field">
-            <label for="l-rh">RH Ruang Cat (%)</label>
-            <input id="l-rh" type="number" step="0.1" placeholder="Target 40–50%" />
-          </div>
-
-          <div class="field">
-            <label for="l-xtop">Tambah Xylene (Liter)</label>
-            <input id="l-xtop" type="number" step="0.1" value="0" />
-          </div>
-          <div class="field">
-            <label for="l-xtype">Jenis Xylene Top-up</label>
-            <select id="l-xtype">
-              <option value="B">Baru (B)</option>
-              <option value="L">Lama (L)</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="l-ch4">Oven Ch.4 (°C)</label>
-            <input id="l-ch4" type="number" step="0.1" placeholder="SOP maks 70°C" />
-          </div>
-          <div class="field">
-            <label>Tirai / Busa</label>
-            <div class="chip-row" data-target="l-curtain">
-              <button type="button" class="chip-btn active" data-val="OK">OK</button>
-              <button type="button" class="chip-btn danger-chip" data-val="NG">NG</button>
+          <form id="form-line" class="form-stack">
+            <div class="field">
+              <label for="l-hour">Jam Cek</label>
+              <select id="l-hour" class="hour-select"></select>
             </div>
-            <input id="l-curtain" type="hidden" value="OK" />
-          </div>
 
-          <div class="field full">
-            <label for="l-notes">Keterangan / Tindakan</label>
-            <input id="l-notes" type="text" placeholder="mis. ganti filter, top-up cat, dll." />
-          </div>
+            <div class="field">
+              <label for="l-kode">Kode Adonan Dipakai</label>
+              <input id="l-kode" type="text" placeholder="Otomatis dari Adonan" />
+            </div>
 
-          <div class="field full">
-            <button type="submit" class="btn-primary">Simpan Cek Line Cat</button>
-          </div>
-        </form>
-      </div>
+            <div class="field highlight-field">
+              <label for="l-nk-bak">NK-2 di Bak Cat (detik)</label>
+              <input id="l-nk-bak" type="number" inputmode="decimal" step="0.01" placeholder="Wajib cek setiap jam" />
+            </div>
 
-      <div class="card">
-        <h3>Log Line Cat Hari Ini</h3>
-        <div id="list-line" class="record-list"><div class="empty-msg">Belum ada log line cat.</div></div>
-      </div>
-    </section>
+            <div class="field">
+              <label for="l-temp">Suhu Ruang Cat (°C) <span class="spec-hint">Target 25–28°C</span></label>
+              <input id="l-temp" type="number" inputmode="decimal" step="0.1" placeholder="Contoh: 26.5" />
+            </div>
 
-    <!-- TAB 3: QC (FRM-QCC-04) -->
-    <section id="tab-qc" class="tab-panel">
-      <div class="card">
-        <div class="card-title">
-          <h2>Laporan QC Cermin (FRM-QCC-04)</h2>
-          <span class="badge badge-info" id="qc-lag-hint">Jeda Pisau Cat &rarr; QC: 3.5 mnt</span>
+            <div class="field">
+              <label for="l-rh">Kelembapan / RH (%) <span class="spec-hint">Target 40–50%</span></label>
+              <input id="l-rh" type="number" inputmode="decimal" step="0.1" placeholder="Contoh: 46" />
+            </div>
+
+            <div class="field">
+              <label>Ada Titik pada Cermin Sebelum Cat?</label>
+              <div class="choice-grid-2" id="l-pinpoint-toggle">
+                <button type="button" class="chip-btn ok-chip active" data-pp="0">0 — TIDAK ADA</button>
+                <button type="button" class="chip-btn danger-chip" data-pp="1">ADA TITIK</button>
+              </div>
+              <div id="l-pinpoint-wrap" class="hidden" style="margin-top:8px;">
+                <label for="l-pinpoint">Berapa titik yang terlihat?</label>
+                <input id="l-pinpoint" type="number" inputmode="numeric" step="1" min="0" value="0" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Kondisi Tirai Cat</label>
+              <div class="choice-grid-2" data-target="l-curtain">
+                <button type="button" class="chip-btn ok-chip active" data-val="OK">BAGUS (OK)</button>
+                <button type="button" class="chip-btn danger-chip" data-val="NG">BERBUSAH / NG</button>
+              </div>
+              <input id="l-curtain" type="hidden" value="OK" />
+            </div>
+
+            <details class="collapsible">
+              <summary>+ Checklist Awal Shift (6 Langkah)</summary>
+              <div class="inner-body check-stack">
+                <label class="big-check"><input type="checkbox" class="sc-item" data-k="saring" /> 1. Saring kain 100–150 mesh ke Tong Kecil</label>
+                <label class="big-check"><input type="checkbox" class="sc-item" data-k="mix_tong" /> 2. Aduk Tong Kecil 8–10 menit</label>
+                <label class="big-check"><input type="checkbox" class="sc-item" data-k="rest_tong" /> 3. Diamkan Tong Kecil 10 menit (Motor mati)</label>
+                <label class="big-check"><input type="checkbox" class="sc-item" data-k="fill_bak" /> 4. Isi Bak Cat lewat pipa tercelup</label>
+                <label class="big-check"><input type="checkbox" class="sc-item" data-k="rest_bak" /> 5. Diamkan Bak Cat 5 menit</label>
+                <label class="big-check"><input type="checkbox" class="sc-item" data-k="sirkulasi" /> 6. Tirai cat lancar &amp; tidak berbusa</label>
+              </div>
+            </details>
+
+            <details class="collapsible">
+              <summary>+ Isi Tong, Tambah Xylene &amp; Oven Ch.4</summary>
+              <div class="inner-body form-stack">
+                <label class="big-check"><input id="l-transition" type="checkbox" /> Sedang ganti adonan (A &rarr; B)?</label>
+                <div class="field">
+                  <label for="l-pails">Jumlah Isi Tong (Pail)</label>
+                  <input id="l-pails" type="number" inputmode="decimal" step="0.5" placeholder="0–8 pail" />
+                  <small id="l-pails-liter" class="helper">0 pail = 0 Liter</small>
+                </div>
+                <div class="field">
+                  <label for="l-nk-tong">NK-2 di Tong Kecil (detik)</label>
+                  <input id="l-nk-tong" type="number" inputmode="decimal" step="0.01" placeholder="detik" />
+                </div>
+                <div class="field">
+                  <label for="l-xtop">Tambah Xylene (Liter)</label>
+                  <input id="l-xtop" type="number" inputmode="decimal" step="0.1" value="0" />
+                </div>
+                <div class="field">
+                  <label for="l-xtype">Jenis Xylene Tambahan</label>
+                  <select id="l-xtype">
+                    <option value="B">BARU (B)</option>
+                    <option value="L">LAMA (L)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="l-ch4">Suhu Kaca Oven Ch.4 (°C) <span class="spec-hint">Maks 70°C</span></label>
+                  <input id="l-ch4" type="number" inputmode="decimal" step="0.1" placeholder="Contoh: 68" />
+                </div>
+                <div class="field">
+                  <label for="l-notes">Catatan / Tindakan</label>
+                  <input id="l-notes" type="text" placeholder="Tulis jika ada tindakan" />
+                </div>
+              </div>
+            </details>
+
+            <button type="submit" class="btn-primary">SIMPAN CEK LINE CAT</button>
+          </form>
         </div>
 
-        <form id="form-qc" class="form-grid">
-          <div class="field">
-            <label for="q-hour">Jam Inspeksi</label>
-            <select id="q-hour" class="hour-select"></select>
-          </div>
-          <div class="field">
-            <label for="q-kode">Kode Adonan</label>
-            <input id="q-kode" type="text" placeholder="Otomatis dari Adonan" />
+        <div class="card">
+          <h3>Catatan Line Cat Hari Ini</h3>
+          <div id="list-line" class="record-list"><div class="empty-msg">Belum ada data hari ini.</div></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: QC (FRM-QCC-04) -->
+      <section id="tab-qc" class="tab-panel">
+        <div class="card">
+          <div class="card-title">
+            <h2>3. Laporan QC Cermin</h2>
+            <span class="badge badge-info" id="qc-lag-hint">Jeda Cat &rarr; QC: 3.5 mnt</span>
           </div>
 
-          <div class="field full">
-            <label>Pilih SKU Cepat</label>
-            <div id="sku-thickness-filters" class="chip-row">
-              <button type="button" class="chip-btn active" data-thick="ALL">Semua</button>
-              <button type="button" class="chip-btn" data-thick="C 2">C 2 (2mm)</button>
-              <button type="button" class="chip-btn" data-thick="C 3">C 3 (3mm)</button>
-              <button type="button" class="chip-btn" data-thick="C 4">C 4 (4mm)</button>
-              <button type="button" class="chip-btn" data-thick="C 5">C 5 (5mm)</button>
+          <form id="form-qc" class="form-stack">
+            <div class="step-heading">Langkah 1 — Pilih Jam &amp; Ukuran Cermin</div>
+
+            <div class="field">
+              <label for="q-hour">Jam Periksa</label>
+              <select id="q-hour" class="hour-select"></select>
             </div>
-            <div id="sku-chips" class="chip-row"></div>
-            <input id="q-sku" type="text" placeholder="Ketik SKU jika tidak ada di tombol" required />
+
+            <div class="field">
+              <label for="q-kode">Kode Adonan</label>
+              <input id="q-kode" type="text" placeholder="Otomatis dari Adonan" />
+            </div>
+
+            <div class="field">
+              <label>Pilih Tebal Kaca</label>
+              <div id="sku-thickness-filters" class="chip-row">
+                <button type="button" class="chip-btn small-chip active" data-thick="ALL">Semua</button>
+                <button type="button" class="chip-btn small-chip" data-thick="C 2">2 mm</button>
+                <button type="button" class="chip-btn small-chip" data-thick="C 3">3 mm</button>
+                <button type="button" class="chip-btn small-chip" data-thick="C 4">4 mm</button>
+                <button type="button" class="chip-btn small-chip" data-thick="C 5">5 mm</button>
+              </div>
+              <div id="sku-chips" class="sku-grid" style="margin-top:8px;"></div>
+              <input id="q-sku" type="text" placeholder="Atau ketik SKU manual" required style="margin-top:8px;" />
+            </div>
+
+            <div class="step-heading">Langkah 2 — Hitung Jumlah Cermin</div>
+
+            <div class="field">
+              <label>Jenis Cermin</label>
+              <div class="choice-grid-2" data-target="q-rework">
+                <button type="button" class="chip-btn ok-chip active" data-val="0">Cermin Baru</button>
+                <button type="button" class="chip-btn warn-chip" data-val="1">Cermin Ulang (Rework)</button>
+              </div>
+              <input id="q-rework" type="hidden" value="0" />
+            </div>
+
+            <div class="counter-grid" id="qc-counters"></div>
+
+            <div class="total-bar">
+              <span>TOTAL DIPERIKSA</span>
+              <strong id="qc-total-display">0 pcs</strong>
+            </div>
+
+            <div id="qc-live-alert" class="alert-box hidden"></div>
+
+            <details id="details-defect-c" class="collapsible">
+              <summary>Rincian Cacat C (Sompel, Baret, Bintik, Air)</summary>
+              <div class="inner-body form-stack" id="defect-c-grid">
+                <div class="field"><label>Sompel</label><input type="number" inputmode="numeric" min="0" value="0" data-def="Sompel" /></div>
+                <div class="field"><label>Baret Luar</label><input type="number" inputmode="numeric" min="0" value="0" data-def="Baret Luar" /></div>
+                <div class="field"><label>Baret Dalam</label><input type="number" inputmode="numeric" min="0" value="0" data-def="Baret Dalam" /></div>
+                <div class="field"><label>Bintik</label><input type="number" inputmode="numeric" min="0" value="0" data-def="Bintik" /></div>
+                <div class="field"><label>Bekas Air</label><input type="number" inputmode="numeric" min="0" value="0" data-def="Bekas Air" /></div>
+                <div class="field"><label>Lain-1</label><input type="number" inputmode="numeric" min="0" value="0" data-def="Lain-1" /></div>
+                <div class="field"><label>Lain-2</label><input type="number" inputmode="numeric" min="0" value="0" data-def="Lain-2" /></div>
+              </div>
+            </details>
+
+            <div class="step-heading">Langkah 3 — Keterangan (Wajib Jika Kawah &gt; 10)</div>
+
+            <div class="field">
+              <label for="q-pinpoint">Ada Titik Sebelum Cat?</label>
+              <select id="q-pinpoint">
+                <option value="Tidak">Tidak ada</option>
+                <option value="Ya">Ya (Ada sebelum cat)</option>
+                <option value="Belum">Belum dicek</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="q-problem">Masalah yang Ditemukan</label>
+              <input id="q-problem" type="text" placeholder="Wajib diisi jika kawah D+E lebih dari 10" />
+            </div>
+            <div class="field">
+              <label for="q-action">Tindakan yang Dilakukan</label>
+              <input id="q-action" type="text" placeholder="Contoh: Lapor Operator Cat" />
+            </div>
+
+            <button type="submit" class="btn-primary">SIMPAN LAPORAN QC</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Catatan QC Hari Ini</h3>
+          <div id="list-qc" class="record-list"><div class="empty-msg">Belum ada data hari ini.</div></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PROSES (6 STATIONS) -->
+      <section id="tab-proses" class="tab-panel">
+        <div class="card">
+          <div class="card-title">
+            <h2>4. Cek Mesin &amp; Proses</h2>
+            <span class="badge badge-info">Hijau = Aman | Merah = Cek</span>
           </div>
 
-          <div class="field full">
-            <label>Tipe Inspeksi</label>
-            <div class="chip-row" data-target="q-rework">
-              <button type="button" class="chip-btn active" data-val="0">First-Pass (Utama)</button>
-              <button type="button" class="chip-btn warn-chip" data-val="1">Rework (Ulang)</button>
-            </div>
-            <input id="q-rework" type="hidden" value="0" />
+          <label style="display:block; margin-bottom:8px;">Pilih Area / Station:</label>
+          <div class="station-grid" id="station-selector">
+            <button type="button" class="st-btn active" data-st="WASHING">1. Washing</button>
+            <button type="button" class="st-btn" data-st="CHAMBER">2. Chamber</button>
+            <button type="button" class="st-btn" data-st="OUTPUT_CHAMBER">3. Output Ch.</button>
+            <button type="button" class="st-btn" data-st="CAT">4. Ruang Cat</button>
+            <button type="button" class="st-btn" data-st="OVEN">5. Oven</button>
+            <button type="button" class="st-btn" data-st="WASHING_QC">6. Washing QC</button>
           </div>
 
-          <!-- Big Thumb Counters -->
-          <div class="field full">
-            <div class="counter-grid" id="qc-counters">
-              <!-- Populated cleanly by app.js -->
+          <form id="form-pc" class="form-stack">
+            <div class="field">
+              <label for="p-hour">Jam Cek</label>
+              <select id="p-hour" class="hour-select"></select>
             </div>
-            <div class="total-bar">Total Inspeksi: <strong id="qc-total-display">0 pcs</strong></div>
+
+            <div id="pc-dynamic-fields" class="form-stack"></div>
+
+            <div class="field">
+              <label for="p-issue">Masalah (Opsional)</label>
+              <input id="p-issue" type="text" placeholder="Tulis jika ada angka merah" />
+            </div>
+            <div class="field">
+              <label for="p-action">Tindakan Perbaikan (Opsional)</label>
+              <input id="p-action" type="text" placeholder="Tulis perbaikan yang dilakukan" />
+            </div>
+
+            <button type="submit" class="btn-primary">SIMPAN CEK MESIN</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Catatan Cek Mesin Hari Ini</h3>
+          <div id="list-pc" class="record-list"><div class="empty-msg">Belum ada data hari ini.</div></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- =================================================== -->
+    <!-- SUPERVISOR SHELL (Analytics, AI, CoA, Settings)     -->
+    <!-- =================================================== -->
+    <div id="supervisor-shell" class="hidden">
+      <div class="sup-nav">
+        <button type="button" class="sup-btn active" data-sup="analisis">📊 Analisis &amp; AI</button>
+        <button type="button" class="sup-btn" data-sup="coa">📄 CoA Bahan</button>
+        <button type="button" class="sup-btn" data-sup="pengaturan">⚙ Pengaturan</button>
+      </div>
+
+      <!-- SUP 1: ANALISIS & AI -->
+      <div id="sup-analisis" class="sup-panel active">
+        <div class="card">
+          <div class="card-title">
+            <h2>Ringkasan &amp; KPI Shift</h2>
+            <div class="btn-row">
+              <button type="button" id="btn-refresh-analytics" class="chip-btn small-chip">Muat Ulang</button>
+              <button type="button" id="btn-seed-demo" class="chip-btn small-chip">Muat Data Contoh</button>
+            </div>
           </div>
 
-          <!-- Live Escalation Box -->
-          <div id="qc-live-alert" class="alert-box hidden full"></div>
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-label">Grade A</div><div class="kpi-val" id="kpi-a">0%</div></div>
+            <div class="kpi-card"><div class="kpi-label">Bagus (A+B)</div><div class="kpi-val" id="kpi-ab">0%</div></div>
+            <div class="kpi-card kpi-danger"><div class="kpi-label">Kawah (D+E)</div><div class="kpi-val" id="kpi-de">0%</div></div>
+            <div class="kpi-card"><div class="kpi-label">Cermin Baru</div><div class="kpi-val" id="kpi-fp">0</div></div>
+            <div class="kpi-card"><div class="kpi-label">Rework</div><div class="kpi-val" id="kpi-rw">0</div></div>
+            <div class="kpi-card"><div class="kpi-label">Rata NK Bak</div><div class="kpi-val" id="kpi-nk">-</div></div>
+          </div>
 
-          <!-- Breakdown Defect C -->
-          <details id="details-defect-c" class="collapsible full">
-            <summary>Breakdown Defect (C) — Sompel, Baret, Bintik, Bekas Air</summary>
-            <div class="form-grid compact-grid" id="defect-c-grid">
-              <div class="field"><label>Sompel</label><input type="number" min="0" value="0" data-def="Sompel" /></div>
-              <div class="field"><label>Baret Luar</label><input type="number" min="0" value="0" data-def="Baret Luar" /></div>
-              <div class="field"><label>Baret Dalam</label><input type="number" min="0" value="0" data-def="Baret Dalam" /></div>
-              <div class="field"><label>Bintik</label><input type="number" min="0" value="0" data-def="Bintik" /></div>
-              <div class="field"><label>Bekas Air</label><input type="number" min="0" value="0" data-def="Bekas Air" /></div>
-              <div class="field"><label>Lain-1</label><input type="number" min="0" value="0" data-def="Lain-1" /></div>
-              <div class="field"><label>Lain-2</label><input type="number" min="0" value="0" data-def="Lain-2" /></div>
-            </div>
+          <div id="suggestions-list" class="suggestion-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <h3>Tanya AI QC Agent (Multi-Agent)</h3>
+            <span class="badge badge-info" id="agent-mode-pill">Multi-Agent Lokal</span>
+          </div>
+          <div id="specialists-grid" class="spec-grid hidden"></div>
+          <div class="chip-row quick-prompts">
+            <button type="button" class="chip-btn small-chip" data-q="Kenapa kawah D/E tinggi hari ini?">Kenapa kawah tinggi?</button>
+            <button type="button" class="chip-btn small-chip" data-q="Cek risiko upstream washing & sputtering Al">Cek Washing &amp; Sputter</button>
+            <button type="button" class="chip-btn small-chip" data-q="Apakah target NK minggu ini sudah optimal?">Evaluasi NK mingguan</button>
+            <button type="button" class="chip-btn small-chip" data-q="Cek risiko solvent-pop & profil oven">Cek Oven &amp; Cat</button>
+          </div>
+          <div class="ask-box">
+            <input id="ask-input" type="text" placeholder="Tanyakan kondisi line, kawah, sputtering Al, NK, atau oven..." />
+            <button id="btn-ask" type="button" class="btn-primary">TANYA AI</button>
+          </div>
+          <pre id="ask-answer" class="ai-answer hidden"></pre>
+        </div>
+
+        <div class="card">
+          <h3>Timeline Terhubung (Per Jam)</h3>
+          <div class="table-wrap">
+            <table class="data-table" id="timeline-table">
+              <thead>
+                <tr>
+                  <th>Jam</th>
+                  <th>Adonan</th>
+                  <th>NK Bak</th>
+                  <th>Suhu/RH</th>
+                  <th>A/B/C/D/E</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Scorecard Uji Viskositas Mingguan</h3>
+          <div id="weekly-rec" class="info-banner"></div>
+          <div class="table-wrap">
+            <table class="data-table" id="weekly-table">
+              <thead>
+                <tr>
+                  <th>Minggu</th>
+                  <th>Target NK</th>
+                  <th>NK Aktual</th>
+                  <th>Xyl /130kg</th>
+                  <th>% A</th>
+                  <th>% Kawah</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Perbandingan Batch Drum Cat &amp; Lot Xylene</h3>
+          <div id="batch-comp-insight" class="info-banner">Memuat perbandingan batch...</div>
+          <h4>Drum Cat (Fenzi AL-956)</h4>
+          <div class="table-wrap">
+            <table class="data-table" id="drum-comp-table">
+              <thead>
+                <tr>
+                  <th>Batch Drum</th>
+                  <th>CoA FC4 / Solids</th>
+                  <th>Xyl /130kg</th>
+                  <th>Total</th>
+                  <th>% A</th>
+                  <th>% Kawah</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <h4>Lot Xylene</h4>
+          <div class="table-wrap">
+            <table class="data-table" id="xylene-comp-table">
+              <thead>
+                <tr>
+                  <th>Lot Xylene</th>
+                  <th>Jenis</th>
+                  <th>CoA Purity</th>
+                  <th>Total</th>
+                  <th>% A</th>
+                  <th>% Kawah</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Temuan Pola Data Otomatis</h3>
+          <div id="patterns-list" class="suggestion-list"><div class="empty-msg">Belum ada pola data.</div></div>
+        </div>
+
+        <div class="card">
+          <h3>Memori Kasus Terselesaikan</h3>
+          <details class="collapsible" style="margin-bottom:12px;">
+            <summary>+ Simpan Kasus yang Sudah Teratasi</summary>
+            <form id="form-case" class="inner-body form-stack">
+              <div class="field">
+                <label>Kategori Gejala</label>
+                <select id="c-cat">
+                  <option value="Kawah (Solvent-Pop)">Kawah (Solvent-Pop)</option>
+                  <option value="Kawah (Fisheye)">Kawah (Fisheye)</option>
+                  <option value="Pinpoint (Upstream)">Pinpoint (Upstream)</option>
+                  <option value="Gelembung Udara">Gelembung Udara</option>
+                  <option value="Baret / Gores">Baret / Gores</option>
+                  <option value="Lainnya">Lainnya</option>
+                </select>
+              </div>
+              <div class="field"><label>SKU (Opsional)</label><input id="c-sku" type="text" placeholder="mis. C 2 48x36" /></div>
+              <div class="field"><label>Akar Masalah</label><input id="c-root" type="text" required /></div>
+              <div class="field"><label>Tindakan yang Berhasil</label><input id="c-action" type="text" required /></div>
+              <div class="field"><label>Hasil Evaluasi</label><input id="c-eval" type="text" /></div>
+              <button type="submit" class="btn-primary">SIMPAN KE MEMORI</button>
+            </form>
+          </details>
+          <div id="list-cases" class="record-list"><div class="empty-msg">Belum ada kasus tersimpan.</div></div>
+        </div>
+      </div>
+
+      <!-- SUP 2: CoA BAHAN BAKU -->
+      <div id="sup-coa" class="sup-panel">
+        <div class="card">
+          <div class="card-title">
+            <h2>Perpustakaan CoA &amp; Scan PDF/Foto</h2>
+            <span class="badge badge-info">Gemini Vision</span>
+          </div>
+          <div class="coa-scan-box">
+            <input id="coa-file" type="file" accept="image/*,application/pdf" />
+            <button id="btn-scan-coa" type="button" class="btn-primary">SCAN CoA (GEMINI)</button>
+          </div>
+          <div id="coa-scan-msg" class="info-banner hidden"></div>
+
+          <details id="details-coa-form" class="collapsible" style="margin-bottom:12px;">
+            <summary>+ Tambah / Konfirmasi Data CoA</summary>
+            <form id="form-coa" class="inner-body form-grid">
+              <div class="field">
+                <label>Tipe Material</label>
+                <select id="coa-type">
+                  <option value="PAINT">Cat Fenzi AL-956</option>
+                  <option value="XYLENE">Xylene Thinner</option>
+                </select>
+              </div>
+              <div class="field"><label>No. Batch / Seri</label><input id="coa-batch" type="text" required /></div>
+              <div class="field"><label>Supplier</label><input id="coa-supplier" type="text" /></div>
+              <div class="field"><label>Nama Produk</label><input id="coa-product" type="text" /></div>
+              <div class="field"><label>Tgl Produksi</label><input id="coa-prod-date" type="text" placeholder="YYYY-MM" /></div>
+              <div class="field"><label>Tgl Inspeksi</label><input id="coa-insp-date" type="text" placeholder="YYYY-MM-DD" /></div>
+              <div class="field"><label>FC4 @25°C (dtk)</label><input id="coa-fc4" type="number" step="0.1" /></div>
+              <div class="field"><label>Solids (%)</label><input id="coa-solids" type="number" step="0.01" /></div>
+              <div class="field"><label>Density (kg/L)</label><input id="coa-density" type="number" step="0.001" /></div>
+              <div class="field"><label>Purity Xylene (%)</label><input id="coa-purity" type="number" step="0.01" /></div>
+              <div class="field"><label>Moisture (%)</label><input id="coa-moisture" type="number" step="0.001" /></div>
+              <div class="field">
+                <label>Hasil QC</label>
+                <select id="coa-result">
+                  <option value="PASS">PASS</option>
+                  <option value="FAIL">FAIL</option>
+                </select>
+              </div>
+              <div class="field full"><label>Catatan</label><input id="coa-notes" type="text" /></div>
+              <div class="field full"><button type="submit" class="btn-primary">SIMPAN CoA</button></div>
+            </form>
           </details>
 
-          <div class="field">
-            <label for="q-pinpoint">Cek Pinpoint Pre-Paint?</label>
-            <select id="q-pinpoint">
-              <option value="Tidak">Tidak ada</option>
-              <option value="Ya">Ya (Ada sebelum cat)</option>
-              <option value="Belum">Belum dicek</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="q-problem">Permasalahan</label>
-            <input id="q-problem" type="text" placeholder="Wajib jika D+E > 10" />
-          </div>
-          <div class="field full">
-            <label for="q-action">Tindakan / Evaluasi</label>
-            <input id="q-action" type="text" placeholder="mis. Info Operator Cat, cek NK Bak" />
-          </div>
-
-          <div class="field full">
-            <button type="submit" class="btn-primary">Simpan Laporan QC</button>
-          </div>
-        </form>
-      </div>
-
-      <div class="card">
-        <h3>Riwayat QC Hari Ini</h3>
-        <div id="list-qc" class="record-list"><div class="empty-msg">Belum ada data QC.</div></div>
-      </div>
-    </section>
-
-    <!-- TAB 4: PROSES (FORM PROCESS CONTROL - 6 STATIONS) -->
-    <section id="tab-proses" class="tab-panel">
-      <div class="card">
-        <div class="card-title">
-          <h2>Form Process Control (6 Station)</h2>
-          <span class="badge badge-info">Auto-cek batas target</span>
-        </div>
-
-        <div class="station-tabs" id="station-selector">
-          <button type="button" class="st-btn active" data-st="WASHING">Washing</button>
-          <button type="button" class="st-btn" data-st="CHAMBER">Chamber</button>
-          <button type="button" class="st-btn" data-st="OUTPUT_CHAMBER">Output Ch.</button>
-          <button type="button" class="st-btn" data-st="CAT">Cat</button>
-          <button type="button" class="st-btn" data-st="OVEN">Oven</button>
-          <button type="button" class="st-btn" data-st="WASHING_QC">Washing QC</button>
-        </div>
-
-        <form id="form-pc" class="form-grid">
-          <div class="field full">
-            <label for="p-hour">Jam Cek</label>
-            <select id="p-hour" class="hour-select"></select>
-          </div>
-
-          <div id="pc-dynamic-fields" class="form-grid full"></div>
-
-          <div class="field">
-            <label for="p-issue">Identifikasi Masalah</label>
-            <input id="p-issue" type="text" placeholder="Opsional" />
-          </div>
-          <div class="field">
-            <label for="p-action">Tindakan Koreksi</label>
-            <input id="p-action" type="text" placeholder="Opsional" />
-          </div>
-
-          <div class="field full">
-            <button type="submit" class="btn-primary">Simpan Cek Station</button>
-          </div>
-        </form>
-      </div>
-
-      <div class="card">
-        <h3>Riwayat Cek Proses Hari Ini</h3>
-        <div id="list-pc" class="record-list"><div class="empty-msg">Belum ada data process control.</div></div>
-      </div>
-    </section>
-
-    <!-- TAB 5: ANALISIS & AI -->
-    <section id="tab-analisis" class="tab-panel">
-      <div class="card">
-        <div class="card-title">
-          <h2>Ringkasan &amp; KPI Shift</h2>
-          <div class="btn-row">
-            <button type="button" id="btn-refresh-analytics" class="chip-btn">Muat Ulang</button>
-            <button type="button" id="btn-seed-demo" class="chip-btn">Muat Data Contoh</button>
-          </div>
-        </div>
-
-        <div class="kpi-grid" id="kpi-grid">
-          <div class="kpi-card"><div class="kpi-label">Grade A</div><div class="kpi-val" id="kpi-a">0%</div></div>
-          <div class="kpi-card"><div class="kpi-label">Good (A+B)</div><div class="kpi-val" id="kpi-ab">0%</div></div>
-          <div class="kpi-card kpi-danger"><div class="kpi-label">Kawah (D+E)</div><div class="kpi-val" id="kpi-de">0%</div></div>
-          <div class="kpi-card"><div class="kpi-label">First-Pass</div><div class="kpi-val" id="kpi-fp">0</div></div>
-          <div class="kpi-card"><div class="kpi-label">Rework</div><div class="kpi-val" id="kpi-rw">0</div></div>
-          <div class="kpi-card"><div class="kpi-label">Rata NK Bak</div><div class="kpi-val" id="kpi-nk">-</div></div>
-        </div>
-
-        <div id="suggestions-list" class="suggestion-list"></div>
-      </div>
-
-      <div class="card">
-        <h3>Timeline Terhubung (Per Jam)</h3>
-        <div class="table-wrap">
-          <table class="data-table" id="timeline-table">
-            <thead>
-              <tr>
-                <th>Jam</th>
-                <th>Adonan</th>
-                <th>NK Bak</th>
-                <th>Suhu/RH</th>
-                <th>A/B/C/D/E</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+          <div id="list-coas" class="record-list"><div class="empty-msg">Memuat perpustakaan CoA...</div></div>
         </div>
       </div>
 
-      <div class="card">
-        <h3>Scorecard Uji Viskositas Mingguan</h3>
-        <div id="weekly-rec" class="info-banner"></div>
-        <div class="table-wrap">
-          <table class="data-table" id="weekly-table">
-            <thead>
-              <tr>
-                <th>Minggu</th>
-                <th>Target NK</th>
-                <th>NK Aktual</th>
-                <th>Xyl /130kg</th>
-                <th>% A</th>
-                <th>% Kawah</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Perbandingan Batch Drum Cat &amp; Lot Xylene</h3>
-        <div id="batch-comp-insight" class="info-banner">Memuat perbandingan batch...</div>
-        <h4>Drum Cat (Fenzi AL-956)</h4>
-        <div class="table-wrap">
-          <table class="data-table" id="drum-comp-table">
-            <thead>
-              <tr>
-                <th>Batch Drum</th>
-                <th>CoA FC4 / Solids</th>
-                <th>Xyl /130kg</th>
-                <th>Total</th>
-                <th>% A</th>
-                <th>% Kawah</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-        <h4>Lot Xylene</h4>
-        <div class="table-wrap">
-          <table class="data-table" id="xylene-comp-table">
-            <thead>
-              <tr>
-                <th>Lot Xylene</th>
-                <th>Jenis</th>
-                <th>CoA Purity</th>
-                <th>Total</th>
-                <th>% A</th>
-                <th>% Kawah</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Temuan Pola Data Otomatis</h3>
-        <div id="patterns-list" class="suggestion-list"><div class="empty-msg">Belum ada pola data.</div></div>
-      </div>
-
-      <div class="card">
-        <div class="card-title">
-          <h3>Tanya AI QC Agent (Multi-Agent)</h3>
-          <span class="badge badge-info" id="agent-mode-pill">Multi-Agent Lokal</span>
-        </div>
-        <div id="specialists-grid" class="spec-grid hidden"></div>
-        <div class="chip-row quick-prompts">
-          <button type="button" class="chip-btn" data-q="Kenapa kawah D/E tinggi hari ini?">Kenapa kawah tinggi?</button>
-          <button type="button" class="chip-btn" data-q="Cek risiko upstream washing & sputtering Al">Cek Washing &amp; Sputter</button>
-          <button type="button" class="chip-btn" data-q="Apakah target NK minggu ini sudah optimal?">Evaluasi NK mingguan</button>
-          <button type="button" class="chip-btn" data-q="Cek risiko solvent-pop & profil oven">Cek Oven &amp; Cat</button>
-        </div>
-        <div class="ask-box">
-          <input id="ask-input" type="text" placeholder="Tanyakan kondisi line, kawah, sputtering Al, NK, atau oven..." />
-          <button id="btn-ask" type="button" class="btn-primary">Tanya</button>
-        </div>
-        <pre id="ask-answer" class="ai-answer hidden"></pre>
-      </div>
-
-      <div class="card">
-        <h3>Memori Kasus Terselesaikan</h3>
-        <details class="collapsible">
-          <summary>+ Simpan Kasus yang Sudah Teratasi</summary>
-          <form id="form-case" class="form-grid" style="margin-top:8px;">
+      <!-- SUP 3: PENGATURAN & CETAK A4 -->
+      <div id="sup-pengaturan" class="sup-panel">
+        <div class="card">
+          <h2>Pengaturan Line</h2>
+          <form id="form-settings" class="form-stack" style="margin-top:12px;">
+            <div class="field"><label>Target NK Mingguan (detik)</label><input id="s-nk" type="number" inputmode="decimal" step="0.1" /></div>
+            <div class="field"><label>Toleransi NK (±detik)</label><input id="s-tol" type="number" inputmode="decimal" step="0.1" /></div>
+            <div class="field"><label>Jeda Pisau Cat &rarr; QC (menit)</label><input id="s-lag" type="number" inputmode="decimal" step="0.5" /></div>
+            <div class="field"><label>1 Pail (Liter)</label><input id="s-pail" type="number" inputmode="decimal" step="0.5" /></div>
+            <div class="field"><label>Kapasitas Tong Kecil (Pail)</label><input id="s-tong" type="number" inputmode="decimal" step="0.5" /></div>
+            <div class="field"><label>Kapasitas Bak Cat (Pail)</label><input id="s-bak" type="number" inputmode="decimal" step="0.5" /></div>
             <div class="field">
-              <label>Kategori Gejala</label>
-              <select id="c-cat">
-                <option value="Kawah (Solvent-Pop)">Kawah (Solvent-Pop)</option>
-                <option value="Kawah (Fisheye)">Kawah (Fisheye)</option>
-                <option value="Pinpoint (Upstream)">Pinpoint (Upstream)</option>
-                <option value="Gelembung Udara">Gelembung Udara</option>
-                <option value="Baret / Gores">Baret / Gores</option>
-                <option value="Lainnya">Lainnya</option>
-              </select>
+              <label>Daftar SKU Cepat (pisahkan dengan koma)</label>
+              <input id="s-skus" type="text" placeholder="C 2 48x20, C 2 48x36, ..." />
             </div>
-            <div class="field">
-              <label>SKU (Opsional)</label>
-              <input id="c-sku" type="text" placeholder="mis. C 2 48x36" />
-            </div>
-            <div class="field full">
-              <label>Akar Masalah</label>
-              <input id="c-root" type="text" placeholder="mis. Xylene 34L / 130kg + RH 56%" required />
-            </div>
-            <div class="field full">
-              <label>Tindakan yang Berhasil</label>
-              <input id="c-action" type="text" placeholder="mis. Koreksi ke 12.5 L Xylene B, rest 15 mnt" required />
-            </div>
-            <div class="field full">
-              <label>Hasil Evaluasi</label>
-              <input id="c-eval" type="text" placeholder="mis. Kawah turun dari 80% ke 3%" />
-            </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Simpan ke Memori</button>
-            </div>
+            <button type="submit" class="btn-primary">SIMPAN PENGATURAN</button>
           </form>
-        </details>
-        <div id="list-cases" class="record-list"><div class="empty-msg">Belum ada kasus tersimpan.</div></div>
-      </div>
-    </section>
-  </main>
 
-  <!-- Fixed Bottom Navigation -->
-  <nav class="bottom-nav">
-    <button type="button" class="nav-btn active" data-tab="adonan"><span>🧪</span>Adonan</button>
-    <button type="button" class="nav-btn" data-tab="line"><span>⚙️</span>Line Cat</button>
-    <button type="button" class="nav-btn" data-tab="qc"><span>🔍</span>QC</button>
-    <button type="button" class="nav-btn" data-tab="proses"><span>📋</span>Proses</button>
-    <button type="button" class="nav-btn" data-tab="analisis"><span>📊</span>Analisis</button>
-  </nav>
-
-  <!-- Settings Modal -->
-  <div id="settings-modal" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>Pengaturan Line &amp; Cetak Form</h3>
-        <button type="button" id="btn-close-settings" class="icon-btn">&times;</button>
-      </div>
-      <form id="form-settings" class="form-grid">
-        <div class="field"><label>Target NK Mingguan (dtk)</label><input id="s-nk" type="number" step="0.1" /></div>
-        <div class="field"><label>Toleransi NK (±dtk)</label><input id="s-tol" type="number" step="0.1" /></div>
-        <div class="field"><label>Pisau Cat → QC (menit)</label><input id="s-lag" type="number" step="0.5" /></div>
-        <div class="field"><label>1 Pail (Liter)</label><input id="s-pail" type="number" step="0.5" /></div>
-        <div class="field"><label>Kapasitas Tong Kecil (Pail)</label><input id="s-tong" type="number" step="0.5" /></div>
-        <div class="field"><label>Kapasitas Bak Cat (Pail)</label><input id="s-bak" type="number" step="0.5" /></div>
-        <div class="field full">
-          <label>Daftar SKU Cepat (pisahkan dengan koma)</label>
-          <input id="s-skus" type="text" placeholder="C 2 48x20, C 2 48x36, ..." />
+          <div class="print-links">
+            <h4>Cetak Form Kertas A4 (Cadangan)</h4>
+            <a href="/forms/FRM-PM-01_Label_Adonan_Cat.html" target="_blank">📄 FRM-PM-01 — Label Adonan Cat</a>
+            <a href="/forms/FRM-PM-03_Kontrol_Line_Cat.html" target="_blank">📄 FRM-PM-03 — Log Kontrol Line Cat</a>
+            <a href="/forms/FRM-QCC-04_Laporan_QC_Cermin.html" target="_blank">📄 FRM-QCC-04 — Laporan QC Cermin</a>
+          </div>
         </div>
-        <div class="field full">
-          <button type="submit" class="btn-primary">Simpan Pengaturan</button>
-        </div>
-      </form>
-
-      <div class="print-links">
-        <h4>Cetak Form Kertas A4 (Cadangan)</h4>
-        <a href="/forms/FRM-PM-01_Label_Adonan_Cat.html" target="_blank">📄 FRM-PM-01 — Label Adonan Cat</a>
-        <a href="/forms/FRM-PM-03_Kontrol_Line_Cat.html" target="_blank">📄 FRM-PM-03 — Log Kontrol Line Cat</a>
-        <a href="/forms/FRM-QCC-04_Laporan_QC_Cermin.html" target="_blank">📄 FRM-QCC-04 — Laporan QC Cermin</a>
       </div>
     </div>
-  </div>
+  </main>
+
+  <!-- Large 4-Tab Operator Bottom Navigation -->
+  <nav id="operator-nav" class="bottom-nav">
+    <button type="button" class="nav-btn active" data-tab="adonan"><span>🧪</span>ADONAN</button>
+    <button type="button" class="nav-btn" data-tab="line"><span>⚙️</span>LINE CAT</button>
+    <button type="button" class="nav-btn" data-tab="qc"><span>🔍</span>QC</button>
+    <button type="button" class="nav-btn" data-tab="proses"><span>📋</span>PROSES</button>
+  </nav>
 
   <script src="/static/app.js"></script>
 </body>
