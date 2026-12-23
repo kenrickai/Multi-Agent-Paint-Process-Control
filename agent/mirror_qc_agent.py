@@ -40,6 +40,7 @@ CORE_KNOWLEDGE_FILES = [
     "process_control_line_specs.md",
     "sputtering_and_washing_playbook.md",
     "curtain_coating_paint_science.md",
+    "paint_booth_equipment_layout.md",
 ]
 
 
@@ -319,6 +320,13 @@ def _analyze_paint_oven(analytics_context: Dict[str, Any]) -> Dict[str, Any]:
     if crater_cnt > 10:
         risk = "TINGGI"
         findings.insert(0, f"Kawah (D+E) = {crater_cnt} pcs ({crater_pct}%). Melewati ambang eskalasi >10 pcs/jam.")
+
+    if has_ng_curtain or has_reused_x or crater_cnt > 10:
+        findings.append(
+            "Cek Peralatan Fisik (dari video line): pastikan kedua bilah mixer vertikal twin-blade terendam agar tidak "
+            "menarik gelembung, periksa kerak di ember transfer 17 L & saringan 100–150 mesh, cek kebocoran udara/residu di "
+            "selang fleksibel bergelombang (corrugated hose), serta jauhkan drum/Tong Kecil dari hembusan panas unit Daikin di luar booth AC."
+        )
 
     if not findings:
         findings.append("Parameter cat AL-956, viskositas NK-2, RH, dan oven terlihat berada dalam koridor normal.")
