@@ -11,7 +11,7 @@ KNOWLEDGE_DIR = PROJECT_DIR / "knowledge"
 
 
 def _load_dotenv() -> None:
-    """Lightweight stdlib .env loader so GEMINI_API_KEY works without extra packages."""
+    """Lightweight stdlib .env loader; only fills unset/empty vars so saved keys activate immediately."""
     env_path = PROJECT_DIR / ".env"
     if not env_path.exists():
         return
@@ -25,8 +25,8 @@ def _load_dotenv() -> None:
             val = val.strip()
             if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
                 val = val[1:-1]
-            if key:
-                os.environ.setdefault(key, val)
+            if key and val and not os.getenv(key):
+                os.environ[key] = val
     except Exception:
         pass
 
@@ -74,6 +74,8 @@ def scan_coa_document(file_bytes: bytes, mime_type: str, filename: str = "") -> 
     if len(file_bytes) > 15 * 1024 * 1024:
         raise ValueError("Ukuran file maksimal 15 MB.")
 
+    if not os.getenv("GEMINI_API_KEY"):
+        _load_dotenv()
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         return {
@@ -147,6 +149,8 @@ def scan_coa_document(file_bytes: bytes, mime_type: str, filename: str = "") -> 
 
 def _call_llm(system_instruction: str, user_prompt: str) -> Tuple[Optional[str], str]:
     """Tries GEMINI_API_KEY first, then Vertex AI (GCP_PROJECT_ID), else returns local mode."""
+    if not os.getenv("GEMINI_API_KEY"):
+        _load_dotenv()
     model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     api_key = os.getenv("GEMINI_API_KEY")
 
