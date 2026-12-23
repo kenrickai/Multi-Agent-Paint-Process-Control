@@ -214,10 +214,11 @@ def init_db() -> None:
                     "UPDATE settings SET value = ?, updated_at = ? WHERE key = 'sku_presets'",
                     (json.dumps(OFFICIAL_SKU_PRESETS), now),
                 )
-        # Pre-seed known Fenzi AL-956 CoAs from knowledge/fenzi_al956_tds_coa.md
+        # Pre-seed verified Fenzi AL-956 CoAs from knowledge/fenzi_al956_tds_coa.md
         seed_coas = [
-            ("PAINT", "264017", "Zhejiang Fenzi", "Fenzi Duralux AL-956", None, "2026-11-03", 175.0, 64.92, None, None, None, "PASS", "knowledge_seed", "Incoming CoA baseline"),
-            ("PAINT", "263824", "Zhejiang Fenzi", "Fenzi Duralux AL-956", None, "2026-11-03", 190.0, 64.37, None, None, None, "PASS", "knowledge_seed", "Incoming CoA baseline"),
+            ("PAINT", "264017", "Zhejiang Fenzi", "Fenzi Duralux AL-956", None, "2026-11-03", 175.0, 64.92, None, None, None, "PASS", "coa_verified", "Mid-spec viscosity (175s); verified from official CoA"),
+            ("PAINT", "263824", "Zhejiang Fenzi", "Fenzi Duralux AL-956", None, "2026-11-03", 190.0, 64.37, None, None, None, "PASS", "coa_verified", "High-spec viscosity (190s); verified from official CoA"),
+            ("PAINT", "263825", "Zhejiang Fenzi", "Fenzi Duralux AL-956", "2026-09", "2026-11-03", 195.0, 65.49, None, None, None, "PASS", "coa_verified", "Upper spec ceiling (195s); watch storage thickening & avoid over-dilution"),
         ]
         for sc in seed_coas:
             cur.execute(
