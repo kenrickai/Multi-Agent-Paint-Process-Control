@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import urllib.error
@@ -5,7 +6,32 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / "knowledge"
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+KNOWLEDGE_DIR = PROJECT_DIR / "knowledge"
+
+
+def _load_dotenv() -> None:
+    """Lightweight stdlib .env loader so GEMINI_API_KEY works without extra packages."""
+    env_path = PROJECT_DIR / ".env"
+    if not env_path.exists():
+        return
+    try:
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                val = val[1:-1]
+            if key:
+                os.environ.setdefault(key, val)
+    except Exception:
+        pass
+
+
+_load_dotenv()
 
 CORE_KNOWLEDGE_FILES = [
     "sop_al956_002.md",
@@ -34,6 +60,88 @@ def _load_knowledge() -> str:
                 loaded.add(path.name)
 
     return "\n\n---\n\n".join(parts)
+
+
+def scan_coa_document(file_bytes: bytes, mime_type: str, filename: str = "") -> Dict[str, Any]:
+    """Reads a Paint or Xylene CoA PDF/image via Gemini API and extracts structured fields."""
+    allowed = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
+    mt = (mime_type or "").split(";")[0].strip().lower()
+    if mt == "image/jpg":
+        mt = "image/jpeg"
+    if mt not in allowed:
+        raise ValueError(f"Format file tidak didukung: {mime_type or 'unknown'}. Gunakan PDF, JPG, PNG, atau WEBP.")
+    if len(file_bytes) > 15 * 1024 * 1024:
+        raise ValueError("Ukuran file maksimal 15 MB.")
+
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        return {
+            "status": "no_api_key",
+            "extracted": {},
+            "message": "GEMINI_API_KEY belum diatur di file .env. Anda tetap bisa mengisi data CoA secara manual di bawah.",
+        }
+
+    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    prompt = (
+        "You are an expert chemical CoA (Certificate of Analysis) reader for a mirror factory "
+        "using Fenzi Duralux AL-956 paint and Pure Xylene thinner.\n"
+        f"Filename: {filename}\n"
+        "Extract the document into a single JSON object with EXACTLY these keys (use null if not present):\n"
+        "- material_type: 'PAINT' or 'XYLENE'\n"
+        "- batch_no: string (batch/lot/serial number)\n"
+        "- supplier: string\n"
+        "- product_name: string\n"
+        "- prod_date: string (YYYY-MM-DD or YYYY-MM if partial)\n"
+        "- inspection_date: string (YYYY-MM-DD if present)\n"
+        "- fc4_viscosity_sec: number (Ford Cup #4 / NK viscosity in seconds at 25C)\n"
+        "- solids_pct: number (solids content % by weight)\n"
+        "- density_kg_l: number (density in kg/L or g/cm3)\n"
+        "- purity_pct: number (purity % for Xylene)\n"
+        "- moisture_pct: number (water/moisture % if listed)\n"
+        "- qc_result: string ('PASS' or 'FAIL' if stated)\n"
+        "- notes: string (short summary of any other notable spec/expiry date)\n"
+        "Return JSON only."
+    )
+    b64 = base64.b64encode(file_bytes).decode("ascii")
+    body = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {"text": prompt},
+                    {"inline_data": {"mime_type": mt, "data": b64}},
+                ],
+            }
+        ],
+        "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
+    }
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        raw_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        if raw_text.startswith("```"):
+            raw_text = raw_text.strip("`").lstrip("json").strip()
+        extracted = json.loads(raw_text)
+        if not isinstance(extracted, dict):
+            extracted = {}
+        return {
+            "status": "ok",
+            "extracted": extracted,
+            "message": "Data CoA berhasil dibaca oleh Gemini. Silakan periksa lalu klik Simpan CoA.",
+        }
+    except Exception as e:
+        return {
+            "status": "error",
+            "extracted": {},
+            "message": f"Gagal membaca CoA dengan Gemini: {e}. Silakan isi manual.",
+        }
 
 
 def _call_llm(system_instruction: str, user_prompt: str) -> Tuple[Optional[str], str]:
@@ -298,6 +406,11 @@ def _format_local_lead_answer(
         lines.append("")
         lines.append(f"5) Rekomendasi Target NK Mingguan:\n   {weekly['recommendation']}")
 
+    batch_comp = analytics_context.get("batch_comparison") or {}
+    if batch_comp.get("insight"):
+        lines.append("")
+        lines.append(f"6) Perbandingan Batch Drum & CoA:\n   {batch_comp['insight']}")
+
     lines.append("")
     lines.append(
         "(Mode Multi-Agent Lokal aktif. Isi GEMINI_API_KEY atau GCP_PROJECT_ID di .env untuk analisis penalaran Gemini AI penuh.)"
@@ -334,6 +447,7 @@ Always distinguish:
         f"Diagnosa Spesialis Cat AL-956 & Oven:\n{json.dumps(paint_diag, ensure_ascii=False)}\n\n"
         f"Pola Data Statistik:\n{json.dumps(ctx.get('patterns') or {}, ensure_ascii=False)}\n\n"
         f"Scorecard Mingguan:\n{json.dumps(ctx.get('weekly_trials') or {}, ensure_ascii=False)}\n\n"
+        f"Perbandingan Batch Drum & Lot Xylene (CoA):\n{json.dumps(ctx.get('batch_comparison') or {}, ensure_ascii=False)}\n\n"
         f"Memori Kasus Terselesaikan:\n{json.dumps(matched_cases, ensure_ascii=False)}\n\n"
         f"Ringkasan Shift:\n{json.dumps(ctx.get('shift_summary') or {}, ensure_ascii=False)}\n\n"
         f"Log Telemetry Terbaru ({len(recent_logs)} baris):\n{json.dumps(recent_logs, ensure_ascii=False)}"

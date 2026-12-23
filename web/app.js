@@ -74,6 +74,7 @@ let state = {
   currentStation: "WASHING",
   activeTab: "adonan",
   skuFilter: "ALL",
+  coas: [],
 };
 
 function todayIso() {
@@ -318,6 +319,75 @@ async function loadSettings() {
   renderSettingsUI();
 }
 
+async function loadCoas() {
+  const rows = await api("/api/coas");
+  state.coas = rows || [];
+
+  const paintCoas = state.coas.filter((c) => c.material_type === "PAINT");
+  const xylCoas = state.coas.filter((c) => c.material_type === "XYLENE");
+
+  const pSel = document.getElementById("b-drum-coa-pick");
+  if (pSel) {
+    pSel.innerHTML =
+      '<option value="">-- Pilih dari CoA Cat --</option>' +
+      paintCoas
+        .map(
+          (c) =>
+            `<option value="${escapeHtml(c.batch_no)}">${escapeHtml(c.batch_no)} (FC4 ${c.fc4_viscosity_sec ?? "-"}s / ${c.solids_pct ?? "-"}%)</option>`
+        )
+        .join("");
+  }
+
+  const xSel = document.getElementById("b-xylene-coa-pick");
+  if (xSel) {
+    xSel.innerHTML =
+      '<option value="">-- Pilih Lot CoA Xylene --</option>' +
+      xylCoas
+        .map(
+          (c) =>
+            `<option value="${escapeHtml(c.batch_no)}">${escapeHtml(c.batch_no)} (Purity ${c.purity_pct ?? "-"}%)</option>`
+        )
+        .join("");
+  }
+
+  const wrap = document.getElementById("list-coas");
+  if (wrap) {
+    if (!state.coas.length) {
+      wrap.innerHTML = '<div class="empty-msg">Belum ada CoA tersimpan.</div>';
+    } else {
+      wrap.innerHTML = state.coas
+        .map((c) => {
+          const isPaint = c.material_type === "PAINT";
+          const spec = isPaint
+            ? `FC4: ${c.fc4_viscosity_sec ?? "-"} dtk | Solids: ${c.solids_pct ?? "-"}% | Density: ${c.density_kg_l ?? "-"}`
+            : `Purity: ${c.purity_pct ?? "-"}% | Moisture: ${c.moisture_pct ?? "-"}%`;
+          return `
+          <div class="rec-item">
+            <div class="rec-top">
+              <span>[${escapeHtml(c.material_type)}] ${escapeHtml(c.batch_no)}</span>
+              <span class="badge ${c.qc_result === "FAIL" ? "badge-alert" : "badge-ok"}">${escapeHtml(c.qc_result || "PASS")}</span>
+            </div>
+            <div>${escapeHtml(c.product_name || c.supplier || "-")} | ${spec}</div>
+          </div>`;
+        })
+        .join("");
+    }
+  }
+}
+
+function updateSelectedCoaBadge() {
+  const badge = document.getElementById("b-coa-badge");
+  if (!badge) return;
+  const drumNo = document.getElementById("b-drum").value.trim();
+  const c = state.coas.find((x) => x.material_type === "PAINT" && x.batch_no === drumNo);
+  if (c) {
+    badge.textContent = `CoA ${c.batch_no}: FC4 ${c.fc4_viscosity_sec ?? "-"} dtk | Solids ${c.solids_pct ?? "-"}% | Hasil: ${c.qc_result || "PASS"}`;
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+  }
+}
+
 async function loadBatches() {
   const rows = await api(`/api/batches?prod_date=${encodeURIComponent(getCtxDate())}&shift=${state.shift}`);
   const wrap = document.getElementById("list-batches");
@@ -408,10 +478,11 @@ async function loadProcessControl() {
 
 async function loadAnalytics() {
   const d = getCtxDate();
-  const [summary, weekly, patternData, cases] = await Promise.all([
+  const [summary, weekly, patternData, batchComp, cases] = await Promise.all([
     api(`/api/analytics/summary?prod_date=${encodeURIComponent(d)}&shift=${state.shift}`),
     api("/api/analytics/weekly-trials"),
     api("/api/analytics/patterns"),
+    api("/api/analytics/batch-comparison"),
     api("/api/cases"),
   ]);
 
@@ -472,6 +543,49 @@ async function loadAnalytics() {
       .join("");
   }
 
+  // Drum Batch & Xylene Lot Comparison
+  const bcInsight = document.getElementById("batch-comp-insight");
+  if (bcInsight) bcInsight.textContent = batchComp.insight || "";
+  const dBody = document.querySelector("#drum-comp-table tbody");
+  if (dBody) {
+    const drums = batchComp.paint_drums || [];
+    dBody.innerHTML = drums.length
+      ? drums
+          .map(
+            (r) => `
+          <tr>
+            <td><strong>${escapeHtml(r.drum_batch_no)}</strong> ${r.has_coa ? "✓" : "⚠"}</td>
+            <td>${r.has_coa ? `${r.coa_fc4_sec ?? "-"}s / ${r.coa_solids_pct ?? "-"}%` : "Belum ada CoA"}</td>
+            <td>${r.avg_xylene_per_130kg ?? "-"}</td>
+            <td>${r.first_pass_total}</td>
+            <td>${r.grade_a_pct}%</td>
+            <td>${r.crater_de_pct}%</td>
+            <td>${escapeHtml(r.verdict)}</td>
+          </tr>`
+          )
+          .join("")
+      : '<tr><td colspan="7">Belum ada data batch drum.</td></tr>';
+  }
+  const xBody = document.querySelector("#xylene-comp-table tbody");
+  if (xBody) {
+    const xlots = batchComp.xylene_lots || [];
+    xBody.innerHTML = xlots.length
+      ? xlots
+          .map(
+            (r) => `
+          <tr>
+            <td><strong>${escapeHtml(r.xylene_lot)}</strong></td>
+            <td>${escapeHtml(r.xylene_type)}</td>
+            <td>${r.has_coa ? `${r.coa_purity_pct ?? "-"}%` : "-"}</td>
+            <td>${r.first_pass_total}</td>
+            <td>${r.grade_a_pct}%</td>
+            <td>${r.crater_de_pct}%</td>
+          </tr>`
+          )
+          .join("")
+      : '<tr><td colspan="6">Belum ada data lot Xylene.</td></tr>';
+  }
+
   // Statistical Patterns
   const pList = document.getElementById("patterns-list");
   if (pList) {
@@ -511,7 +625,7 @@ async function loadAnalytics() {
 }
 
 async function refreshActiveTab() {
-  if (state.activeTab === "adonan") await loadBatches();
+  if (state.activeTab === "adonan") await Promise.all([loadCoas(), loadBatches()]);
   else if (state.activeTab === "line") await loadLineChecks();
   else if (state.activeTab === "qc") await loadQcLogs();
   else if (state.activeTab === "proses") await loadProcessControl();
@@ -541,7 +655,104 @@ document.addEventListener("DOMContentLoaded", async () => {
   renderStationFields("WASHING");
   await loadSettings();
   suggestKodeAdonan();
-  await loadBatches();
+  await Promise.all([loadCoas(), loadBatches()]);
+
+  // CoA quick-pick linking on Adonan form
+  const drumPick = document.getElementById("b-drum-coa-pick");
+  if (drumPick) {
+    drumPick.addEventListener("change", () => {
+      if (!drumPick.value) return;
+      document.getElementById("b-drum").value = drumPick.value;
+      const coa = state.coas.find((c) => c.material_type === "PAINT" && c.batch_no === drumPick.value);
+      if (coa && coa.prod_date) document.getElementById("b-drum-date").value = coa.prod_date;
+      updateSelectedCoaBadge();
+    });
+  }
+  const xylPick = document.getElementById("b-xylene-coa-pick");
+  if (xylPick) {
+    xylPick.addEventListener("change", () => {
+      if (xylPick.value) document.getElementById("b-xserial").value = xylPick.value;
+    });
+  }
+  document.getElementById("b-drum").addEventListener("input", updateSelectedCoaBadge);
+
+  // Scan CoA PDF/Photo via Gemini
+  const scanBtn = document.getElementById("btn-scan-coa");
+  if (scanBtn) {
+    scanBtn.addEventListener("click", async () => {
+      const fileInp = document.getElementById("coa-file");
+      const msgBox = document.getElementById("coa-scan-msg");
+      if (!fileInp.files || !fileInp.files.length) {
+        toast("Pilih file PDF atau foto CoA dulu!", true);
+        return;
+      }
+      const fd = new FormData();
+      fd.append("file", fileInp.files[0]);
+      msgBox.textContent = "Membaca dokumen CoA dengan Gemini...";
+      msgBox.classList.remove("hidden");
+      try {
+        const res = await fetch("/api/coas/scan", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        msgBox.textContent = data.message || "Selesai.";
+        document.getElementById("details-coa-form").open = true;
+        const ex = data.extracted || {};
+        if (ex.material_type) document.getElementById("coa-type").value = ex.material_type;
+        if (ex.batch_no) document.getElementById("coa-batch").value = ex.batch_no;
+        if (ex.supplier) document.getElementById("coa-supplier").value = ex.supplier;
+        if (ex.product_name) document.getElementById("coa-product").value = ex.product_name;
+        if (ex.prod_date) document.getElementById("coa-prod-date").value = ex.prod_date;
+        if (ex.inspection_date) document.getElementById("coa-insp-date").value = ex.inspection_date;
+        if (ex.fc4_viscosity_sec != null) document.getElementById("coa-fc4").value = ex.fc4_viscosity_sec;
+        if (ex.solids_pct != null) document.getElementById("coa-solids").value = ex.solids_pct;
+        if (ex.density_kg_l != null) document.getElementById("coa-density").value = ex.density_kg_l;
+        if (ex.purity_pct != null) document.getElementById("coa-purity").value = ex.purity_pct;
+        if (ex.moisture_pct != null) document.getElementById("coa-moisture").value = ex.moisture_pct;
+        if (ex.qc_result) document.getElementById("coa-result").value = ex.qc_result;
+        if (ex.notes) document.getElementById("coa-notes").value = ex.notes;
+        toast(data.status === "ok" ? "CoA terbaca! Cek lalu Simpan." : "Isi manual CoA dibuka.");
+      } catch (err) {
+        msgBox.textContent = `Gagal scan: ${err.message}`;
+        toast(`Gagal scan: ${err.message}`, true);
+      }
+    });
+  }
+
+  // Save CoA
+  const coaForm = document.getElementById("form-coa");
+  if (coaForm) {
+    coaForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const numOrNull = (id) => (document.getElementById(id).value === "" ? null : parseFloat(document.getElementById(id).value));
+      try {
+        await api("/api/coas", {
+          method: "POST",
+          body: JSON.stringify({
+            material_type: document.getElementById("coa-type").value,
+            batch_no: document.getElementById("coa-batch").value.trim(),
+            supplier: document.getElementById("coa-supplier").value.trim() || null,
+            product_name: document.getElementById("coa-product").value.trim() || null,
+            prod_date: document.getElementById("coa-prod-date").value.trim() || null,
+            inspection_date: document.getElementById("coa-insp-date").value.trim() || null,
+            fc4_viscosity_sec: numOrNull("coa-fc4"),
+            solids_pct: numOrNull("coa-solids"),
+            density_kg_l: numOrNull("coa-density"),
+            purity_pct: numOrNull("coa-purity"),
+            moisture_pct: numOrNull("coa-moisture"),
+            qc_result: document.getElementById("coa-result").value,
+            source: "manual_or_scan",
+            notes: document.getElementById("coa-notes").value.trim() || null,
+          }),
+        });
+        coaForm.reset();
+        toast("CoA berhasil disimpan!");
+        await loadCoas();
+        updateSelectedCoaBadge();
+      } catch (err) {
+        toast(`Gagal simpan CoA: ${err.message}`, true);
+      }
+    });
+  }
 
   // Context date & shift
   document.getElementById("ctx-date").addEventListener("change", () => {

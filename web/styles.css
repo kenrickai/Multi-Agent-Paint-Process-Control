@@ -831,3 +831,34 @@ input:focus, select:focus {
   color: var(--warn);
   border: 1px solid #fcd34d;
 }
+
+.coa-pick {
+  min-height: 36px !important;
+  font-size: 12.5px !important;
+  margin-bottom: 4px;
+  background: #f8fafc !important;
+}
+
+.coa-badge {
+  background: #ecfeff;
+  border: 1px solid #67e8f9;
+  color: #155e75;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.coa-scan-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.coa-scan-box input[type="file"] {
+  flex: 1;
+  min-width: 180px;
+  font-size: 12.5px;
+}

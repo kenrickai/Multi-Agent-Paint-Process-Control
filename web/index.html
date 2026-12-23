@@ -57,12 +57,14 @@
 
           <div class="field">
             <label for="b-drum">No. Batch Drum (CoA)</label>
+            <select id="b-drum-coa-pick" class="coa-pick"><option value="">-- Pilih dari CoA --</option></select>
             <input id="b-drum" type="text" placeholder="mis. 263825" />
           </div>
           <div class="field">
             <label for="b-drum-date">Tgl Produksi Drum</label>
             <input id="b-drum-date" type="text" placeholder="mis. 2026-09" />
           </div>
+          <div id="b-coa-badge" class="coa-badge hidden full"></div>
 
           <div class="field full">
             <label>Berat Bahan Cat (kg)</label>
@@ -88,6 +90,7 @@
           </div>
           <div class="field">
             <label for="b-xserial">No. Seri Xylene</label>
+            <select id="b-xylene-coa-pick" class="coa-pick"><option value="">-- Pilih Lot CoA --</option></select>
             <input id="b-xserial" type="text" placeholder="mis. 00061/00069" />
           </div>
 
@@ -125,6 +128,87 @@
             <button type="submit" class="btn-primary">Simpan Adonan</button>
           </div>
         </form>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <h3>Perpustakaan CoA &amp; Scan PDF/Foto</h3>
+          <span class="badge badge-info">Gemini Vision</span>
+        </div>
+        <div class="coa-scan-box">
+          <input id="coa-file" type="file" accept="image/*,application/pdf" />
+          <button id="btn-scan-coa" type="button" class="chip-btn active">Scan CoA (Gemini)</button>
+        </div>
+        <div id="coa-scan-msg" class="info-banner hidden"></div>
+
+        <details id="details-coa-form" class="collapsible">
+          <summary>+ Tambah / Konfirmasi Data CoA Bahan Baku</summary>
+          <form id="form-coa" class="form-grid" style="margin-top:8px;">
+            <div class="field">
+              <label>Tipe Material</label>
+              <select id="coa-type">
+                <option value="PAINT">Cat Fenzi AL-956</option>
+                <option value="XYLENE">Xylene Thinner</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>No. Batch / Seri</label>
+              <input id="coa-batch" type="text" placeholder="mis. 263825" required />
+            </div>
+            <div class="field">
+              <label>Supplier</label>
+              <input id="coa-supplier" type="text" placeholder="Zhejiang Fenzi" />
+            </div>
+            <div class="field">
+              <label>Nama Produk</label>
+              <input id="coa-product" type="text" placeholder="Fenzi Duralux AL-956" />
+            </div>
+            <div class="field">
+              <label>Tgl Produksi</label>
+              <input id="coa-prod-date" type="text" placeholder="YYYY-MM / YYYY-MM-DD" />
+            </div>
+            <div class="field">
+              <label>Tgl Inspeksi</label>
+              <input id="coa-insp-date" type="text" placeholder="YYYY-MM-DD" />
+            </div>
+            <div class="field">
+              <label>FC4 Viskositas @25°C (dtk)</label>
+              <input id="coa-fc4" type="number" step="0.1" placeholder="165–195" />
+            </div>
+            <div class="field">
+              <label>Solids (%)</label>
+              <input id="coa-solids" type="number" step="0.01" placeholder="62–67" />
+            </div>
+            <div class="field">
+              <label>Density (kg/L)</label>
+              <input id="coa-density" type="number" step="0.001" placeholder="1.37–1.42" />
+            </div>
+            <div class="field">
+              <label>Purity Xylene (%)</label>
+              <input id="coa-purity" type="number" step="0.01" placeholder="99.91" />
+            </div>
+            <div class="field">
+              <label>Moisture / Air (%)</label>
+              <input id="coa-moisture" type="number" step="0.001" placeholder="Opsional" />
+            </div>
+            <div class="field">
+              <label>Hasil QC</label>
+              <select id="coa-result">
+                <option value="PASS">PASS</option>
+                <option value="FAIL">FAIL</option>
+              </select>
+            </div>
+            <div class="field full">
+              <label>Catatan</label>
+              <input id="coa-notes" type="text" placeholder="Opsional" />
+            </div>
+            <div class="field full">
+              <button type="submit" class="btn-primary">Simpan CoA</button>
+            </div>
+          </form>
+        </details>
+
+        <div id="list-coas" class="record-list"><div class="empty-msg">Memuat perpustakaan CoA...</div></div>
       </div>
 
       <div class="card">
@@ -433,6 +517,44 @@
                 <th>% A</th>
                 <th>% Kawah</th>
                 <th>Status</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Perbandingan Batch Drum Cat &amp; Lot Xylene</h3>
+        <div id="batch-comp-insight" class="info-banner">Memuat perbandingan batch...</div>
+        <h4>Drum Cat (Fenzi AL-956)</h4>
+        <div class="table-wrap">
+          <table class="data-table" id="drum-comp-table">
+            <thead>
+              <tr>
+                <th>Batch Drum</th>
+                <th>CoA FC4 / Solids</th>
+                <th>Xyl /130kg</th>
+                <th>Total</th>
+                <th>% A</th>
+                <th>% Kawah</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <h4>Lot Xylene</h4>
+        <div class="table-wrap">
+          <table class="data-table" id="xylene-comp-table">
+            <thead>
+              <tr>
+                <th>Lot Xylene</th>
+                <th>Jenis</th>
+                <th>CoA Purity</th>
+                <th>Total</th>
+                <th>% A</th>
+                <th>% Kawah</th>
               </tr>
             </thead>
             <tbody></tbody>

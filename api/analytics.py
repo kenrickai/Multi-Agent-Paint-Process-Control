@@ -9,6 +9,7 @@ from api.database import (
     insert_process_control,
     insert_qc_log,
     insert_solved_case,
+    list_coas,
     list_line_checks,
     list_paint_batches,
     list_process_control,
@@ -807,6 +808,151 @@ def get_pattern_analysis() -> Dict[str, Any]:
             "qc_first_pass_rows": len(fp_qcs),
             "process_control_logs": len(pc_logs),
         },
+    }
+
+
+def get_batch_comparison() -> Dict[str, Any]:
+    """Compares Grade A% and Crater (D+E)% per Fenzi drum batch and Xylene lot, linked to CoA specs."""
+    batches = list_paint_batches(limit=1000)
+    qc_logs = list_qc_logs(limit=2000)
+    paint_coas = {c["batch_no"].strip(): c for c in list_coas("PAINT", limit=500)}
+    xylene_coas = {c["batch_no"].strip(): c for c in list_coas("XYLENE", limit=500)}
+
+    batch_by_code = {b["kode_adonan"].strip(): b for b in batches if b.get("kode_adonan")}
+    drum_stats: Dict[str, Dict[str, Any]] = defaultdict(
+        lambda: {"mixes": set(), "xyl_130": [], "a": 0, "b": 0, "c": 0, "d": 0, "e": 0, "total": 0}
+    )
+    xyl_stats: Dict[Tuple[str, str], Dict[str, Any]] = defaultdict(
+        lambda: {"mixes": set(), "a": 0, "b": 0, "c": 0, "d": 0, "e": 0, "total": 0}
+    )
+
+    for b in batches:
+        drum = (b.get("drum_batch_no") or "Tanpa Batch").strip()
+        kode = (b.get("kode_adonan") or "").strip()
+        ds = drum_stats[drum]
+        if kode:
+            ds["mixes"].add(kode)
+        pkg = _to_float(b.get("paint_batch_kg"))
+        xl = _to_float(b.get("xylene_added_l"))
+        if pkg and xl and pkg > 0:
+            ds["xyl_130"].append((xl / pkg) * 130.0)
+
+        xlot = (b.get("xylene_serial") or "Tanpa Seri").strip()
+        xtype = (b.get("xylene_type") or "-").strip().upper()
+        if kode:
+            xyl_stats[(xlot, xtype)]["mixes"].add(kode)
+
+    for q in qc_logs:
+        if q.get("is_rework") or (q.get("qty_total") or 0) <= 0:
+            continue
+        raw_kode = (q.get("kode_adonan") or "").strip()
+        batch = batch_by_code.get(raw_kode)
+        if not batch and "→" in raw_kode:
+            base = raw_kode.split("→")[0].strip()
+            batch = batch_by_code.get(base)
+        if not batch:
+            continue
+
+        drum = (batch.get("drum_batch_no") or "Tanpa Batch").strip()
+        ds = drum_stats[drum]
+        ds["a"] += int(q.get("qty_a") or 0)
+        ds["b"] += int(q.get("qty_b") or 0)
+        ds["c"] += int(q.get("qty_c") or 0)
+        ds["d"] += int(q.get("qty_d") or 0)
+        ds["e"] += int(q.get("qty_e") or 0)
+        ds["total"] += int(q.get("qty_total") or 0)
+
+        xlot = (batch.get("xylene_serial") or "Tanpa Seri").strip()
+        xtype = (batch.get("xylene_type") or "-").strip().upper()
+        xs = xyl_stats[(xlot, xtype)]
+        xs["a"] += int(q.get("qty_a") or 0)
+        xs["b"] += int(q.get("qty_b") or 0)
+        xs["c"] += int(q.get("qty_c") or 0)
+        xs["d"] += int(q.get("qty_d") or 0)
+        xs["e"] += int(q.get("qty_e") or 0)
+        xs["total"] += int(q.get("qty_total") or 0)
+
+    paint_rows = []
+    missing_coa_drums = []
+    for drum, d in sorted(drum_stats.items()):
+        coa = paint_coas.get(drum)
+        if drum != "Tanpa Batch" and not coa:
+            missing_coa_drums.append(drum)
+        tot = d["total"]
+        a_pct = round((d["a"] / tot) * 100, 1) if tot else 0.0
+        good_pct = round(((d["a"] + d["b"]) / tot) * 100, 1) if tot else 0.0
+        crater_pct = round(((d["d"] + d["e"]) / tot) * 100, 1) if tot else 0.0
+        avg_xyl = round(sum(d["xyl_130"]) / len(d["xyl_130"]), 1) if d["xyl_130"] else None
+        if tot == 0:
+            verdict = "Belum ada QC"
+        elif crater_pct <= 5 and a_pct >= 60:
+            verdict = "Sangat Baik"
+        elif crater_pct <= 15:
+            verdict = "Cukup"
+        else:
+            verdict = "Perlu Cek"
+        paint_rows.append(
+            {
+                "drum_batch_no": drum,
+                "has_coa": bool(coa),
+                "coa_fc4_sec": coa.get("fc4_viscosity_sec") if coa else None,
+                "coa_solids_pct": coa.get("solids_pct") if coa else None,
+                "coa_prod_date": coa.get("prod_date") if coa else None,
+                "mix_count": len(d["mixes"]),
+                "avg_xylene_per_130kg": avg_xyl,
+                "first_pass_total": tot,
+                "grade_a_pct": a_pct,
+                "good_ab_pct": good_pct,
+                "crater_de_pct": crater_pct,
+                "verdict": verdict,
+            }
+        )
+
+    xylene_rows = []
+    for (xlot, xtype), x in sorted(xyl_stats.items()):
+        coa = xylene_coas.get(xlot)
+        tot = x["total"]
+        xylene_rows.append(
+            {
+                "xylene_lot": xlot,
+                "xylene_type": xtype,
+                "has_coa": bool(coa),
+                "coa_purity_pct": coa.get("purity_pct") if coa else None,
+                "coa_moisture_pct": coa.get("moisture_pct") if coa else None,
+                "mix_count": len(x["mixes"]),
+                "first_pass_total": tot,
+                "grade_a_pct": round((x["a"] / tot) * 100, 1) if tot else 0.0,
+                "crater_de_pct": round(((x["d"] + x["e"]) / tot) * 100, 1) if tot else 0.0,
+            }
+        )
+
+    with_qc = [r for r in paint_rows if r["first_pass_total"] > 0]
+    parts = []
+    if with_qc:
+        best = max(with_qc, key=lambda r: (r["grade_a_pct"], -r["crater_de_pct"]))
+        worst = min(with_qc, key=lambda r: (r["grade_a_pct"], -r["crater_de_pct"]))
+        if best["drum_batch_no"] != worst["drum_batch_no"]:
+            parts.append(
+                f"Batch terbaik: {best['drum_batch_no']} (Grade A {best['grade_a_pct']}%, Kawah {best['crater_de_pct']}%) "
+                f"vs terendah: {worst['drum_batch_no']} (Grade A {worst['grade_a_pct']}%, Kawah {worst['crater_de_pct']}%)."
+            )
+        else:
+            parts.append(
+                f"Baru 1 batch drum dengan QC ({best['drum_batch_no']}: Grade A {best['grade_a_pct']}%, Kawah {best['crater_de_pct']}%)."
+            )
+    else:
+        parts.append("Belum ada data QC yang terhubung ke No. Batch Drum.")
+
+    if missing_coa_drums:
+        parts.append(
+            f"CoA belum diunggah untuk batch drum: {', '.join(missing_coa_drums)}. Unggah lewat menu Perpustakaan CoA di tab Adonan."
+        )
+
+    return {
+        "paint_drums": paint_rows,
+        "xylene_lots": xylene_rows,
+        "missing_coa_drums": missing_coa_drums,
+        "insight": " ".join(parts),
     }
 
 

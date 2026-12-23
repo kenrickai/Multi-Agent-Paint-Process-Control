@@ -144,3 +144,20 @@ class SolvedCaseCreate(BaseModel):
     result_evaluation: Optional[str] = None
     crater_before_pct: Optional[float] = None
     crater_after_pct: Optional[float] = None
+
+
+class CoaCreate(BaseModel):
+    material_type: str = Field(..., description="'PAINT' or 'XYLENE'")
+    batch_no: str
+    supplier: Optional[str] = None
+    product_name: Optional[str] = None
+    prod_date: Optional[str] = None
+    inspection_date: Optional[str] = None
+    fc4_viscosity_sec: Optional[float] = None
+    solids_pct: Optional[float] = None
+    density_kg_l: Optional[float] = None
+    purity_pct: Optional[float] = None
+    moisture_pct: Optional[float] = None
+    qc_result: Optional[str] = "PASS"
+    source: Optional[str] = "manual"
+    notes: Optional[str] = None

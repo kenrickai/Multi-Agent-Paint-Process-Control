@@ -1,16 +1,17 @@
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from agent.mirror_qc_agent import run_multi_agent_analysis
+from agent.mirror_qc_agent import run_multi_agent_analysis, scan_coa_document
 from api.analytics import (
     evaluate_batch_alerts,
     evaluate_line_alerts,
     evaluate_process_control,
     evaluate_qc_alerts,
+    get_batch_comparison,
     get_pattern_analysis,
     get_shift_summary,
     get_weekly_trial_scorecard,
@@ -27,15 +28,18 @@ from api.database import (
     insert_process_control,
     insert_qc_log,
     insert_solved_case,
+    list_coas,
     list_line_checks,
     list_paint_batches,
     list_process_control,
     list_qc_logs,
     list_solved_cases,
     update_settings,
+    upsert_coa,
 )
 from api.schemas import (
     AskRequest,
+    CoaCreate,
     LineCheckCreate,
     PaintBatchCreate,
     ProcessControlCreate,
@@ -139,6 +143,7 @@ def ask_agent(req: AskRequest):
         "shift_summary": get_shift_summary(prod_date=req.prod_date, shift=req.shift),
         "weekly_trials": get_weekly_trial_scorecard(),
         "patterns": get_pattern_analysis(),
+        "batch_comparison": get_batch_comparison(),
         "solved_cases": list_solved_cases(limit=20),
     }
     return run_multi_agent_analysis(req.question, recent, analytics_context=analytics_context)
@@ -258,6 +263,31 @@ def api_analytics_weekly_trials():
 @app.get("/api/analytics/patterns")
 def api_analytics_patterns():
     return get_pattern_analysis()
+
+
+@app.get("/api/analytics/batch-comparison")
+def api_analytics_batch_comparison():
+    return get_batch_comparison()
+
+
+# --- Raw Material CoA Library & PDF/Photo Scanner ---
+@app.get("/api/coas")
+def api_list_coas(material_type: Optional[str] = Query(None)):
+    return list_coas(material_type=material_type)
+
+
+@app.post("/api/coas")
+def api_upsert_coa(item: CoaCreate):
+    return upsert_coa(item.model_dump())
+
+
+@app.post("/api/coas/scan")
+async def api_scan_coa(file: UploadFile = File(...)):
+    file_bytes = await file.read()
+    try:
+        return scan_coa_document(file_bytes, file.content_type or "", file.filename or "")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 # --- Solved-Case Memory ---

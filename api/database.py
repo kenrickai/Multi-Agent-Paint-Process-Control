@@ -174,6 +174,26 @@ def init_db() -> None:
                 crater_before_pct REAL,
                 crater_after_pct REAL
             );
+
+            CREATE TABLE IF NOT EXISTS raw_material_coas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                material_type TEXT NOT NULL,
+                batch_no TEXT NOT NULL,
+                supplier TEXT,
+                product_name TEXT,
+                prod_date TEXT,
+                inspection_date TEXT,
+                fc4_viscosity_sec REAL,
+                solids_pct REAL,
+                density_kg_l REAL,
+                purity_pct REAL,
+                moisture_pct REAL,
+                qc_result TEXT,
+                source TEXT DEFAULT 'manual',
+                notes TEXT,
+                UNIQUE(material_type, batch_no)
+            );
             """
         )
         now = _now_iso()
@@ -194,6 +214,22 @@ def init_db() -> None:
                     "UPDATE settings SET value = ?, updated_at = ? WHERE key = 'sku_presets'",
                     (json.dumps(OFFICIAL_SKU_PRESETS), now),
                 )
+        # Pre-seed known Fenzi AL-956 CoAs from knowledge/fenzi_al956_tds_coa.md
+        seed_coas = [
+            ("PAINT", "264017", "Zhejiang Fenzi", "Fenzi Duralux AL-956", None, "2026-11-03", 175.0, 64.92, None, None, None, "PASS", "knowledge_seed", "Incoming CoA baseline"),
+            ("PAINT", "263824", "Zhejiang Fenzi", "Fenzi Duralux AL-956", None, "2026-11-03", 190.0, 64.37, None, None, None, "PASS", "knowledge_seed", "Incoming CoA baseline"),
+        ]
+        for sc in seed_coas:
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO raw_material_coas (
+                    created_at, material_type, batch_no, supplier, product_name,
+                    prod_date, inspection_date, fc4_viscosity_sec, solids_pct,
+                    density_kg_l, purity_pct, moisture_pct, qc_result, source, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (now, *sc),
+            )
         conn.commit()
     finally:
         conn.close()
@@ -623,6 +659,94 @@ def list_solved_cases(symptom_category: Optional[str] = None, limit: int = 50) -
             params,
         ).fetchall()
         return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def upsert_coa(data: Dict[str, Any]) -> Dict[str, Any]:
+    init_db()
+    conn = _connect()
+    try:
+        now = _now_iso()
+        mat = (data.get("material_type") or "PAINT").strip().upper()
+        batch_no = str(data["batch_no"]).strip()
+        conn.execute(
+            """
+            INSERT INTO raw_material_coas (
+                created_at, material_type, batch_no, supplier, product_name,
+                prod_date, inspection_date, fc4_viscosity_sec, solids_pct,
+                density_kg_l, purity_pct, moisture_pct, qc_result, source, notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(material_type, batch_no) DO UPDATE SET
+                supplier=excluded.supplier,
+                product_name=excluded.product_name,
+                prod_date=excluded.prod_date,
+                inspection_date=excluded.inspection_date,
+                fc4_viscosity_sec=excluded.fc4_viscosity_sec,
+                solids_pct=excluded.solids_pct,
+                density_kg_l=excluded.density_kg_l,
+                purity_pct=excluded.purity_pct,
+                moisture_pct=excluded.moisture_pct,
+                qc_result=excluded.qc_result,
+                source=excluded.source,
+                notes=excluded.notes
+            """,
+            (
+                now,
+                mat,
+                batch_no,
+                data.get("supplier"),
+                data.get("product_name"),
+                data.get("prod_date"),
+                data.get("inspection_date"),
+                data.get("fc4_viscosity_sec"),
+                data.get("solids_pct"),
+                data.get("density_kg_l"),
+                data.get("purity_pct"),
+                data.get("moisture_pct"),
+                data.get("qc_result"),
+                data.get("source") or "manual",
+                data.get("notes"),
+            ),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT * FROM raw_material_coas WHERE material_type = ? AND batch_no = ?",
+            (mat, batch_no),
+        ).fetchone()
+        return dict(row)
+    finally:
+        conn.close()
+
+
+def list_coas(material_type: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
+    init_db()
+    conn = _connect()
+    try:
+        if material_type:
+            rows = conn.execute(
+                "SELECT * FROM raw_material_coas WHERE material_type = ? ORDER BY id DESC LIMIT ?",
+                (material_type.strip().upper(), limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM raw_material_coas ORDER BY material_type ASC, id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_coa(material_type: str, batch_no: str) -> Optional[Dict[str, Any]]:
+    init_db()
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT * FROM raw_material_coas WHERE material_type = ? AND batch_no = ?",
+            (material_type.strip().upper(), str(batch_no).strip()),
+        ).fetchone()
+        return dict(row) if row else None
     finally:
         conn.close()
 
